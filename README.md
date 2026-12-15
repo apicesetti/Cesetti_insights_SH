@@ -1,3 +1,22 @@
+# Insights by Cesetti — versión exclusiva de SHELL
+
+Copia del add-in general (repo `apicesetti/geotab-insights-v3`, rama `beta`) con los
+cambios que pidió Shell Argentina (base **shellnqn**). El resto de los clientes sigue
+usando el add-in general.
+
+- **Instalación:** `addin-config-shell.json` (reemplaza al add-in actual en shellnqn;
+  usa el mismo espacio de AddInData, así se conservan configuración, hitos y casos).
+- **Publicar:** `dev/release.sh <versión> "mensaje"` (el index.html carga los scripts
+  desde un commit fijo por githack).
+- **Arreglos del add-in general:** se traen desde `geotab-insights-v3` (rama `beta`),
+  que comparte la historia con este repo.
+
+Exclusivo de Shell: separación Telemática / Video en Seguridad, click en el gráfico
+de Seguridad → Mapa de calor, puntaje de seguridad estilo Geotab (0–100, pesos
+editables) e informe mensual de seguridad con el formato de Shell.
+
+---
+
 # Geotab Insights v3 — Cesetti
 
 Add-In de MyGeotab para encontrar oportunidades de mejora en **ralentí, consumo de

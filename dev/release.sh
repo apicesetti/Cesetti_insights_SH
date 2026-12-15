@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Publica una versión BETA. githack cachea cada URL unos minutos e ignora el
+# Publica una versión del add-in de SHELL (repo Cesetti_insights_SH, rama main).
+# Igual que la BETA del add-in general: githack cachea cada URL unos minutos e ignora el
 # ?v=, así que con la rama "beta" el navegador puede mezclar archivos de dos
 # versiones. Por eso el index.html de beta carga los scripts desde un COMMIT
 # fijo (inmutable): primero se commitea el código, después el index.html que
 # apunta a ese commit. (Las etiquetas no se pueden empujar desde este entorno.)
-#   dev/release-beta.sh 3.26.3-beta "mensaje"
-# OJO al pasar a la versión normal (main): el index.html de main usa rutas
-# relativas (GitHub Pages); no copiar el de beta.
+#   dev/release.sh 3.38.0-sh "mensaje"
 set -euo pipefail
-VER="$1"; MSG="${2:-BETA $1}"
+VER="$1"; MSG="${2:-SHELL $1}"
 cd "$(dirname "$0")/.."
 TRAILER="
 
@@ -17,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01GomakazPAm89dtzonqWZwj"
 git add -A
 git diff --cached --quiet || git commit -qm "$MSG$TRAILER"
 SHA=$(git rev-parse HEAD)
-BASE="https://raw.githack.com/apicesetti/geotab-insights-v3/${SHA}/static/"
+BASE="https://raw.githack.com/apicesetti/Cesetti_insights_SH/${SHA}/static/"
 python3 - "$VER" "$BASE" <<'PY'
 import re, sys
 ver, base = sys.argv[1], sys.argv[2]
@@ -33,7 +32,6 @@ s = re.sub(r'(src|href)="((?:https://raw\.githack\.com/[^"]+/static/)?(?:js|vend
 open(p, "w").write(s)
 PY
 git add static/index.html
-git commit -qm "BETA $VER: index.html apunta al commit ${SHA:0:7}$TRAILER"
-git push -q origin beta
-git push -q origin beta:exposicion
+git commit -qm "SHELL $VER: index.html apunta al commit ${SHA:0:7}$TRAILER"
+git push -q origin main
 echo "publicado $VER (scripts del commit ${SHA:0:7})"
