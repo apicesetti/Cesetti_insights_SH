@@ -143,7 +143,7 @@
       setLoading(0); setError(null);
       try {
         if (force) { zonesAreaRef.current = false; await GI.loadCatalogs(api, database, true).then(c => { setCatalogs(c); cat = c; }); }
-        const ruleIds = GI.loadRuleIds(s.rule_mapping);
+        const ruleIds = [...new Set([...GI.loadRuleIds(s.rule_mapping), ...(GI.scoreRuleIds ? GI.scoreRuleIds(s, cat.rules) : [])])];
         const large = cat.devices.length > LARGE_FLEET;
         const scope = large && groupRef.current.length ? groupRef.current : s.scope_group_ids;
         const t0 = performance.now();
@@ -233,7 +233,7 @@
       const pRows = GI.profileRows(model, ids);
       const events = model.events.filter(e => ids.has(e.d));
       return {
-        model, ids, gran, settings, series, total, vRows, dRows, rRows, pRows, events, milestones, driverOk,
+        model, ids, gran, settings, series, total, vRows, dRows, rRows, pRows, events, milestones, driverOk, devFilter: { groupIds: mgGroups, vtype: filter.vtype, stype: filter.stype },
         findings: GI.findings(model, ids, vRows, dRows),
         savings: GI.savings(vRows),
       };
@@ -256,7 +256,7 @@
       setNoShared(false);
       GI.loadShared(api).then(sh => GI.sharingStatus(api, sh._settingsRecords)).then(st => setSharing(st)).catch(() => {});
       const prevRules = raw ? raw.ruleIds : new Set();
-      const needsReload = GI.loadRuleIds(saved.rule_mapping).some(r => !prevRules.has(r));
+      const needsReload = [...GI.loadRuleIds(saved.rule_mapping), ...(GI.scoreRuleIds && catalogs ? GI.scoreRuleIds(saved, catalogs.rules) : [])].some(r => !prevRules.has(r));
       setSettings(saved);
       if (needsReload) load(saved, period, catalogs);
       return saved;

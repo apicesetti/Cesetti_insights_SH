@@ -378,9 +378,23 @@
     const riskCats = new Set(GI.CATEGORIES.filter(c => c.kind === "riesgo").map(c => c.key));
     const events = [];
     const idle = []; // ralentí con duración (no son infracciones: se usan para el descanso con motor en marcha)
+    // Reglas del puntaje (versión Shell) que no tienen categoría: cuentan solo para el puntaje y el informe
+    // (no suman a las categorías ni a los gráficos de infracciones). Van en gsEvents, aparte.
+    const gsRules = GI.scoreRuleIds && settings._src !== "vid" ? new Set(GI.scoreRuleIds(settings, cat.rules)) : new Set();
+    const gsEvents = [];
     for (const ev of raw.exceptions) {
       if (!devById.has(ev.d)) continue;
       const catKey = mapping[ev.rule];
+      if (!catKey && gsRules.has(ev.rule)) {
+        const dk = GI.dayKey(ev.t);
+        if (!daySet.has(dk)) continue;
+        let drv = ev.r;
+        if (!drv) { const trip = findContaining(tripsByDevice.get(ev.d) || [], ev.t); if (trip) drv = trip.r; }
+        if (exclUnknown && !drv) continue;
+        gsEvents.push({ ...ev, cat: "_gs", dk, drv: drv || null, w: 0 });
+        for (const c of [cell(ev.d, dk), drvCell(drv, ev.d, dk)]) { c.er[ev.rule] = (c.er[ev.rule] || 0) + 1; if (ev.k) c.ex[ev.rule] = (c.ex[ev.rule] || 0) + ev.k; }
+        continue;
+      }
       if (!catKey) continue;
       if (!riskCats.has(catKey)) { if (catKey === "ralenti" && ev.h > 0) idle.push({ d: ev.d, t: ev.t, h: ev.h, r: ev.r || null }); continue; }
       const dk = GI.dayKey(ev.t);
@@ -446,7 +460,7 @@
       raw, cat, settings, gr, devices, devById, driverName, tripsByDevice, zoneAt, zoneAtPlace, vtypeOf, serviceOf, serviceSource, profileOf, fuelTypeOf, priceOf,
       exclusionImpact, excludedCount, fleetCount: withSerial.length, excludedUnknown: exclUnknown ? excludedUnknown : null,
       hasPrice: [...priceOf.values()].some(p => p > 0),
-      dd, drvCells, events, idle, journeys, dayKeys, hasFuel: fuelDeltas.size > 0,
+      dd, drvCells, events, gsEvents, idle, journeys, dayKeys, hasFuel: fuelDeltas.size > 0,
       fuelDevices: new Set(fuelDeltas.keys()), idleMeasuredDevices: new Set(idleDeltas.keys()),
     };
   }

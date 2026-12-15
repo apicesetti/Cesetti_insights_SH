@@ -111,5 +111,10 @@
     return out;
   }
 
-  Object.assign(GI, { GS_DEFAULT, GS_TH_DEFAULT, GS_METHODS, GS_CLASS, gscoreConfig, gscoreOf, gsDistScore: distScore, gsClassOf: classOf, lobIndex, lobRoot });
+  // Reglas que usa el puntaje: se descargan aunque no tengan categoría asignada.
+  function scoreRuleIds(settings, rules) {
+    return [...new Set(gscoreConfig(settings, rules).items.flatMap(it => it.rules || []))];
+  }
+
+  Object.assign(GI, { scoreRuleIds, GS_DEFAULT, GS_TH_DEFAULT, GS_METHODS, GS_CLASS, gscoreConfig, gscoreOf, gsDistScore: distScore, gsClassOf: classOf, lobIndex, lobRoot });
 })(window.GI);

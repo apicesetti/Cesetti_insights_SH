@@ -41,15 +41,12 @@
     const avg = scored.length ? GI.sum(scored, r => r.score) / scored.length : null;
     const km = GI.sum(rows, r => r.km), occ = GI.sum(rows, r => r.occ);
     const dist = ["bajo", "leve", "medio", "alto"].map(k => ({ k, n: scored.filter(r => r.scoreCls === k).length }));
-    const map = view.settings.rule_mapping || {};
-    const unmapped = cfg.items.filter(it => (it.rules || []).some(r => !map[r]));
     const S = GI.ScoreCell;
     return html`<${Panel} title=${"Puntaje de seguridad de los conductores · " + (mk === "all" ? "todo el período" : monthLabel(mk))}
       hint="Escala Geotab (0 = peor, 100 = mejor), con las reglas, los pesos y los umbrales de Configuración → Puntaje de seguridad. Por cantidad: resta 1 punto por evento cada 1.000 millas (1.609 km). Velocidad y cinturón: por el % de la distancia recorrida en infracción. Puntaje de flota: promedio simple de los conductores, como el informe de Geotab."
       actions=${html`<label className="inline">Mes <select value=${mk} onChange=${e => setMk(e.target.value)}>
         ${[...months].reverse().map(m => html`<option key=${m.mk} value=${m.mk}>${monthLabel(m.mk)}${m.full ? "" : " (incompleto)"}</option>`)}
         <option value="all">Todo el período</option></select></label>`}>
-      ${unmapped.length ? html`<${Info} tone="warn">Algunas reglas del puntaje (${unmapped.map(it => it.label).join(", ")}) no están asignadas a una categoría de riesgo, así que sus eventos no se descargan y cuentan como 0. Asignalas en Configuración → Reglas y objetivos.<//>` : null}
       <div className="readouts compact inset">
         <${Kpi} label="Puntaje promedio de flota" value=${S ? html`<${S} v=${avg} cls=${GI.gsClassOf(avg, cfg.th)} big />` : n1(avg)} sub=${n0(scored.length) + " conductores con km"} />
         <${Kpi} label="Distancia de la flota" value=${n0(km)} unit="km" />
@@ -79,7 +76,7 @@
     const risk = new Set(GI.CATEGORIES.filter(c => c.kind === "riesgo").map(c => c.key));
     const ruleName = new Map((rules || []).map(r => [r.id, r.name]));
     // reglas elegibles: las de riesgo y las que ya están en algún ítem, ordenadas por nombre
-    const pool = (rules || []).filter(r => risk.has(map[r.id]) || items.some(it => (it.rules || []).includes(r.id))).sort((a, b) => a.name.localeCompare(b.name, "es"));
+    const pool = (rules || []).filter(r => !GI.isNoiseRule(r) || items.some(it => (it.rules || []).includes(r.id))).sort((a, b) => a.name.localeCompare(b.name, "es"));
     const g = draft.gscore || {};
     const save = (nextItems, extra) => set(["gscore"], Object.assign({}, g, { items: nextItems }, extra || {}));
     const upd = (i, patch) => save(items.map((it, k) => (k === i ? Object.assign({}, it, patch) : it)));
@@ -94,7 +91,7 @@
           <td><input disabled=${ro} value=${it.label} onInput=${e => upd(i, { label: e.target.value })} /></td>
           <td><select multiple size=${Math.min(4, Math.max(2, pool.length))} disabled=${ro} value=${it.rules || []}
               onChange=${e => upd(i, { rules: [...e.target.selectedOptions].map(o => o.value) })}>
-            ${pool.map(r => html`<option key=${r.id} value=${r.id}>${r.name}${risk.has(map[r.id]) ? "" : " (sin categoría: no se descarga)"}</option>`)}</select>
+            ${pool.map(r => html`<option key=${r.id} value=${r.id}>${r.name}${risk.has(map[r.id]) ? "" : " (sin categoría: cuenta solo para el puntaje)"}</option>`)}</select>
             ${(it.rules || []).length ? html`<div className="small muted">${it.rules.map(id => ruleName.get(id) || id).join(", ")}</div>` : html`<div className="small delta bad">Sin reglas</div>`}</td>
           <td><select disabled=${ro} value=${it.method} onChange=${e => upd(i, { method: e.target.value })}>
             ${Object.entries(GI.GS_METHODS).map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}</select></td>

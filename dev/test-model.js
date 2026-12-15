@@ -644,4 +644,15 @@ assert.strictEqual(GI.durationToHours("00:11:42.0300000").toFixed(4), (11 / 60 +
   assert.strictEqual(GI.gsClassOf(95, GI.GS_TH_DEFAULT), "bajo");
   assert.strictEqual(GI.gsClassOf(59.9, GI.GS_TH_DEFAULT), "alto");
 }
+{ // Regla del puntaje sin categoría ("Harsh Braking with Speed"): cuenta para el puntaje, no para las categorías
+  const ex2 = [...exceptions, { i: "gs1", d: "d1", r: null, t: exceptions[0].t + 1000, h: 0.001, k: 0.2, rule: "rHB" }];
+  const cat2 = { ...cat, rules: [...(cat.rules || []), { id: "rHB", name: "Harsh Braking with Speed" }] };
+  const m3 = GI.buildModel({ ...raw, exceptions: ex2 }, cat2, settings);
+  assert.strictEqual(m3.gsEvents.length, 1);
+  assert.ok(!m3.events.some(e => e.rule === "rHB"));
+  const c3 = GI.aggregate(m3, new Set(["d1"]));
+  assert.strictEqual(c3.er.rHB, 1);
+  assert.ok(!Object.keys(c3.ev).includes("_gs"));
+  assert.ok(GI.scoreRuleIds(settings, cat2.rules).includes("rHB"));
+}
 console.log("OK");

@@ -35,7 +35,7 @@
       scoreTitle: "Puntaje de seguridad de los conductores", top20: "Los 20 conductores con más ocurrencias del mes",
       name: "Conductor", group: "Grupo", dist: "Distancia (km)", totalScore: "Puntaje total", cls: "Clasificación", occ: "Ocurrencias",
       weights: "Pesos", avg: "Puntaje promedio de flota", fleetDist: "Distancia de la flota", fleetOcc: "Ocurrencias de la flota",
-      impTitle: "Eventos importantes del mes", impSub: "Excesos de velocidad graves, colisiones y fatiga detectada por cámara",
+      impTitle: "Eventos importantes del mes", impSub: "Las 3 reglas con más eventos en el mes", impHead: (n, ch) => n + " eventos" + ch, topBy: "Conductores con más eventos", lastN: n => "Los " + n + " más recientes", withTrips: "con viajes",
       when: "Fecha y hora", vehicle: "Vehículo", event: "Evento", detail: "Detalle", place: "Lugar", seeMap: "ver mapa", noImp: "No hubo eventos importantes en el mes.",
       moreImp: n => "Y " + n + " eventos importantes más (se muestran los 30 más recientes).", dur: "duró",
       anTitle: "Análisis de", byMonth: "Eventos por mes", byLob: "Líneas de negocio con más eventos", topDrv: "Conductores con más eventos (año)",
@@ -54,7 +54,7 @@
       obsScore: (a, b) => "El puntaje de la flota pasó de " + a + " a " + b + ".",
       obsTop: (r, d) => "La regla con más aumento fue " + r + " (+" + d + "%).",
       obsLob: (l, n) => "La línea de negocio con más eventos fue " + l + " (" + n + ").",
-      obsImp: n => n ? n + " eventos importantes en el mes (detalle en la página de eventos importantes)." : "No hubo eventos importantes en el mes.",
+      obsImp: list => list.length ? "Los eventos más frecuentes del mes fueron " + list.join(", ") + "." : "No hubo eventos en el mes.",
       scoreYear: "Puntaje de la flota por mes", partial: "mes incompleto", page: "Página", of: "de", source: "Fuente: MyGeotab · Insights by Cesetti",
       print: "Para guardarlo como PDF elegí \"Guardar como PDF\" en la ventana de impresión (orientación horizontal). Esperá a que carguen los mapas.", printBtn: "Imprimir / Guardar PDF",
       code: "Conductor", months: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
@@ -73,7 +73,7 @@
       scoreTitle: "Driver safety score", top20: "Top 20 drivers with most occurrences in the month",
       name: "Driver", group: "Group", dist: "Distance (km)", totalScore: "Total score", cls: "Risk class", occ: "Occurrences",
       weights: "Weights", avg: "Fleet average score", fleetDist: "Fleet distance", fleetOcc: "Fleet occurrences",
-      impTitle: "Key events of the month", impSub: "Severe speeding, collisions and camera-detected fatigue",
+      impTitle: "Key events of the month", impSub: "The 3 rules with most events in the month", impHead: (n, ch) => n + " events" + ch, topBy: "Drivers with most events", lastN: n => "The " + n + " most recent", withTrips: "with trips",
       when: "Date and time", vehicle: "Vehicle", event: "Event", detail: "Detail", place: "Location", seeMap: "see map", noImp: "No key events this month.",
       moreImp: n => "And " + n + " more key events (the 30 most recent are shown).", dur: "lasted",
       anTitle: "Analysis of", byMonth: "Events per month", byLob: "Lines of business with most events", topDrv: "Drivers with most events (YTD)",
@@ -92,7 +92,7 @@
       obsScore: (a, b) => "The fleet score moved from " + a + " to " + b + ".",
       obsTop: (r, d) => "The rule with the largest increase was " + r + " (+" + d + "%).",
       obsLob: (l, n) => "The line of business with most events was " + l + " (" + n + ").",
-      obsImp: n => n ? n + " key events in the month (see the key events page)." : "No key events this month.",
+      obsImp: list => list.length ? "The most frequent events of the month were " + list.join(", ") + "." : "No events this month.",
       scoreYear: "Fleet score per month", partial: "incomplete month", page: "Page", of: "of", source: "Source: MyGeotab · Insights by Cesetti",
       print: "To save it as PDF choose \"Save as PDF\" in the print dialog (landscape). Wait for the maps to load.", printBtn: "Print / Save PDF",
       code: "Driver", months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -160,11 +160,16 @@
         gf: A.events.filter(e => days.has(e.dk) && ids.has(e.d) && e.cat === "fatiga" && FR.has(e.rule)).length };
     } catch (e) { fat = null; }
 
-    // Eventos importantes del mes
-    const FR = GI.fatigueRules ? GI.fatigueRules(A.settings) : new Set(["RuleDriverFatigueId"]);
-    const fDays = daysOf(focus);
-    const imp = A.events.filter(e => fDays.has(e.dk) && ids.has(e.d) && (!driverOk || !e.drv || driverOk(e.drv)) && catOk(e.cat)
-      && (e.sev === "grave" || e.cat === "colision" || (e.cat === "fatiga" && FR.has(e.rule)))).sort((a, b) => b.t - a.t);
+    // Eventos importantes del mes: las 3 reglas con más eventos (telemática y cámaras, categorías elegidas)
+    const fDays = daysOf(focus), pDays = M.length > 1 ? daysOf(M[M.length - 2].mk) : new Set();
+    const riskEv = (days) => A.events.filter(e => days.has(e.dk) && e.w > 0 && ids.has(e.d) && (!driverOk || !e.drv || driverOk(e.drv)) && catOk(e.cat));
+    const byRule = new Map(), prevBy = new Map();
+    for (const e of riskEv(fDays)) { if (!byRule.has(e.rule)) byRule.set(e.rule, []); byRule.get(e.rule).push(e); }
+    for (const e of riskEv(pDays)) prevBy.set(e.rule, (prevBy.get(e.rule) || 0) + 1);
+    const imp = [...byRule.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([rule, evs]) => {
+      const dn = new Map(); for (const e of evs) if (e.drv) dn.set(e.drv, (dn.get(e.drv) || 0) + 1);
+      return { rule, cat: evs[0].cat, n: evs.length, prev: M.length > 1 ? prevBy.get(rule) || 0 : null, evs: evs.sort((a, b) => b.t - a.t), top: [...dn.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3) };
+    });
 
     // Análisis por ítem del puntaje (reglas elegidas)
     const ytdDays = new Set(A.dayKeys.filter(dk => dk >= months[0] && dk.slice(0, 7) <= focus));
@@ -172,7 +177,7 @@
       const it = cfg.items.find(x => x.key === key);
       if (!it) return null;
       const rs = new Set(it.rules || []);
-      const evs = A.events.filter(e => rs.has(e.rule) && ytdDays.has(e.dk) && ids.has(e.d) && (!driverOk || !e.drv || driverOk(e.drv)));
+      const evs = [...A.events, ...(A.gsEvents || [])].filter(e => rs.has(e.rule) && ytdDays.has(e.dk) && ids.has(e.d) && (!driverOk || !e.drv || driverOk(e.drv)));
       const byM = months.map(mk => evs.filter(e => e.dk.startsWith(mk)).length);
       const byLob = new Map(), byDrv = new Map();
       for (const e of evs) {
@@ -311,13 +316,13 @@
     if (P && P.score != null && F.score != null) obs.push(t.obsScore(nf(P.score, 1), nf(F.score, 1)));
     if (D.topUp) obs.push(t.obsTop(catName(L, D.topUp.k), nf(D.topUp.d, 0)));
     if (D.topLob) obs.push(t.obsLob(D.topLob[0], D.topLob[1]));
-    obs.push(t.obsImp(D.imp.length));
+    obs.push(t.obsImp(D.imp.map(x => o.rules.get(x.rule) + " (" + x.n + ")")));
     const dist = F.dist.map((n, i) => { const k = ["bajo", "leve", "medio", "alto"][i], c = GI.GS_CLASS[k]; return `<span class="sc big" style="background:${c.color};color:${c.text}" title="${esc(t.clsName[k])}">${n}</span>`; }).join(" ");
     page(t.summary + " · " + focusL, (o.client ? t.preparedFor + " " + esc(o.client) + " · " : "") + t.fleet + " " + esc(o.database) + (D.cats ? " · " + t.catsIncluded + ": " + D.cats.map(k => esc(catName(L, k))).join(", ") : ""), `
 <div class="ks">
 ${kpi(t.km, nf(F.km), chg(P && P.km, F.km))}
 ${kpi(t.hours, nf(F.dh) + " h", chg(P && P.dh, F.dh))}
-${kpi(t.drivers, nf(F.drivers), `<small>${nf(F.veh)} ${esc(t.vehicles.toLowerCase())}</small>`)}
+${kpi(t.drivers, nf(F.drivers), `<small>${nf(F.veh)} ${L === "en" ? "vehicles" : "vehículos"} ${esc(t.withTrips)}</small>`)}
 ${kpi(t.fleetScore, scell(F.score, GI.gsClassOf(F.score, cfg.th), true), P && P.score != null && F.score != null ? `<small><em class="${F.score - P.score >= 0.3 ? "good" : F.score - P.score <= -0.3 ? "bad" : ""}">${F.score >= P.score ? "▲" : "▼"} ${nf(Math.abs(F.score - P.score), 1)} pts</em> ${esc(t.vsPrev)}</small>` : "")}
 ${kpi(t.telEv, nf(F.nT), chg(P && P.nT, F.nT, true))}
 ${kpi(t.rate1000, nf(rF, 2), chg(rP, rF, true))}
@@ -354,12 +359,17 @@ ${top.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(dname(r.id))}</td><td>${esc(
 
     // 5. Eventos importantes
     const ruleName = id => (o.rules.get(id) || id);
+    const chgTxt = (a, b) => { const c = pct(a, b); return c == null ? "" : (c > 0 ? "▲ " : c < 0 ? "▼ " : "= ") + nf(Math.abs(c), 0) + "% " + t.vsPrev; };
     const durTxt = h => { const s = Math.round((h || 0) * 3600); return s >= 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s + " s"; };
-    const impRows = D.imp.slice(0, 30);
-    page(t.impTitle + " · " + focusL, t.impSub, impRows.length ? `
-<table class="st"><thead><tr><th>${esc(t.when)}</th><th>${esc(t.name)}</th><th>${esc(t.vehicle)}</th><th>${esc(t.event)}</th><th>${esc(t.detail)}</th><th>${esc(t.place)}</th></tr></thead><tbody>
-${impRows.map(e => { const p = o.locs.get(e.i); return `<tr><td>${esc(dtf.format(new Date(e.t)))}</td><td>${esc(dname(e.drv))}</td><td>${esc(o.devName(e.d))}</td><td>${esc(ruleName(e.rule))}</td><td>${e.sev === "grave" ? esc(L === "en" ? "Severe" : "Grave") + " · " : ""}${e.h ? esc(t.dur) + " " + esc(durTxt(e.h)) : ""}</td><td>${p ? `<a href="https://www.google.com/maps?q=${p[0].toFixed(5)},${p[1].toFixed(5)}">${p[0].toFixed(4)}, ${p[1].toFixed(4)}</a>` : "–"}</td></tr>`; }).join("")}
-</tbody></table>${D.imp.length > 30 ? `<p class="mut">${esc(t.moreImp(D.imp.length - 30))}</p>` : ""}` : `<p>${esc(t.noImp)}</p>`);
+    const loc = e => { const p = o.locs.get(e.i); return p ? `<a href="https://www.google.com/maps?q=${p[0].toFixed(5)},${p[1].toFixed(5)}">${p[0].toFixed(4)}, ${p[1].toFixed(4)}</a>` : "–"; };
+    const NR = 8;
+    page(t.impTitle + " · " + focusL, t.impSub, D.imp.length ? D.imp.map((x, k) => {
+      const c = x.prev == null ? "" : x.prev > 0 ? " · " + chgTxt(x.prev, x.n) : "";
+      return `<div class="imp"><div class="ih"><b>${k + 1}. ${esc(ruleName(x.rule))}</b> <span class="mut">${esc(catName(L, x.cat))}</span> <span class="ic">${esc(t.impHead(nf(x.n), ""))}${c}</span>
+  <span class="it">${esc(t.topBy)}: ${x.top.map(([d, n]) => esc(dname(d)) + " (" + n + ")").join(", ") || "–"}</span></div>
+<table class="st"><thead><tr><th>${esc(t.when)}</th><th>${esc(t.name)}</th><th>${esc(t.vehicle)}</th><th>${esc(t.detail)}</th><th>${esc(t.place)}</th></tr></thead><tbody>
+${x.evs.slice(0, NR).map(e => `<tr><td>${esc(dtf.format(new Date(e.t)))}</td><td>${esc(dname(e.drv))}</td><td>${esc(o.devName(e.d))}</td><td>${e.h ? esc(t.dur) + " " + esc(durTxt(e.h)) : ""}${e.k ? " · " + nf(e.k, 2) + " km" : ""}</td><td>${loc(e)}</td></tr>`).join("")}
+</tbody></table>${x.evs.length > NR ? `<p class="mut">${esc(t.lastN(NR))} · ${esc(L === "en" ? "and " + (x.evs.length - NR) + " more" : "y " + (x.evs.length - NR) + " más")}</p>` : ""}</div>`; }).join("") : `<p>${esc(t.noImp)}</p>`);
 
     // 6. Análisis por tipo
     const maps = [];
@@ -425,6 +435,7 @@ td { padding: 3px 5px; border-bottom: 1px solid #edf0f3; font-size: 9.8px; } .n 
 .st td { padding: 2.6px 5px; } .st .sc { min-width: 34px; font-size: 9.5px; }
 .mt { margin-top: 4px; } .mt td i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: -1px; } .mt tr.km td { border-top: 1px solid #b3bcc7; font-weight: 500; }
 a { color: #0078d3; text-decoration: none; }
+.imp { margin-bottom: 8px; } .imp .ih { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 6px 0 2px; font-size: 11.5px; color: #25477b; } .imp .ic { font-weight: 500; } .imp .it { font-size: 9.8px; color: #5b6d80; }
 .map { height: 74mm; border: 1px solid #d1d6dd; border-radius: 4px; }
 .cover { display: flex; flex-direction: column; justify-content: center; height: 100%; padding-left: 10mm; border-left: 10px solid #f9ba00; }
 .cover .y { font-size: 64px; font-weight: 700; color: #25477b; line-height: 1; } .cover .m { font-size: 30px; color: #0078d3; margin: 8px 0 22px; text-transform: uppercase; letter-spacing: 1px; }
@@ -463,13 +474,15 @@ ${pages.map((p, i) => `<div class="page">${head(p.title, p.sub)}${p.body}${foot(
   }
 
   // ---------- Checklist DVIR por mes (solo lectura) ----------
-  async function loadDvir(api, months, ids, active) {
+  async function loadDvir(api, months, ids, activeRange) {
     const from = mkStart(months[0]).toISOString(), to = new Date(mkEnd(months[months.length - 1]).getTime() + DAY).toISOString();
     const list = (await api.call("Get", { typeName: "DVIRLog", search: { fromDate: from, toDate: to }, resultsLimit: 50000 })) || [];
     return months.map((mk, i) => {
       const l = list.filter(x => GI.dayKey(new Date(x.dateTime)).startsWith(mk) && ids.has(GI.idOf(x.device)));
       const drv = new Set(l.map(x => GI.idOf(x.driver)).filter(d => d && d !== "UnknownDriverId" && d !== "NoDriverId"));
-      return { mk, active: active[i], vehicles: new Set(l.map(x => GI.idOf(x.device))).size, total: l.length, drivers: drv.size };
+      const a = mkStart(mk).getTime(), b = mkEnd(mk).getTime() + DAY;
+      const active = [...ids].filter(id => { const r = activeRange.get(id); return r ? r[0] < b && r[1] >= a : true; }).length;
+      return { mk, active, vehicles: new Set(l.map(x => GI.idOf(x.device))).size, total: l.length, drivers: drv.size };
     });
   }
 
@@ -512,7 +525,20 @@ ${pages.map((p, i) => `<div class="page">${head(p.title, p.sub)}${p.body}${foot(
         const c = ctx();
         if (!c.api) throw new Error("sin conexión con MyGeotab");
         const fromKey = focus.slice(0, 4) + "-01-01", toKey = [GI.dayKey(mkEnd(focus)), GI.dayKey(Date.now() - DAY)].sort()[0];
-        const ruleIds = [...new Set([...GI.loadRuleIds(view.settings.rule_mapping)])];
+        const ruleIds = [...new Set([...GI.loadRuleIds(view.settings.rule_mapping), ...(GI.scoreRuleIds ? GI.scoreRuleIds(view.settings, view.model.cat.rules) : [])])];
+        // Vehículos y conductores activos en algún momento del año (incluye los archivados después)
+        setStep("Vehículos y conductores del año"); setBusy(0);
+        const endISO = new Date(mkEnd(focus).getTime() + DAY).toISOString(), fromISO = new Date(fromKey + "T00:00:00").toISOString();
+        const cat0 = view.model.cat;
+        let devsYear = [];
+        try { devsYear = (await c.api.call("Get", { typeName: "Device", search: { fromDate: fromISO, toDate: endISO }, resultsLimit: 5000, propertySelector: { fields: ["id", "name", "serialNumber", "groups", "activeFrom", "activeTo"] } })) || []; } catch (e) { console.warn("[Geotab Insights] dispositivos del año", e); }
+        let usersYear = [];
+        try { usersYear = (await c.api.call("Get", { typeName: "User", search: { isDriver: true, fromDate: fromISO, toDate: endISO }, resultsLimit: 5000, propertySelector: { fields: ["id", "name", "firstName", "lastName", "driverGroups"] } })) || []; } catch (e) { console.warn("[Geotab Insights] conductores del año", e); }
+        const curDev = new Set(cat0.devices.map(d => d.id)), curDrv = new Set((cat0.drivers || []).map(u => u.id));
+        const cat2 = { ...cat0,
+          devices: [...cat0.devices, ...devsYear.filter(d => !curDev.has(d.id)).map(d => ({ id: d.id, name: d.name || d.id, serial: d.serialNumber || "", groups: (d.groups || []).map(GI.idOf), archived: true }))],
+          drivers: [...(cat0.drivers || []), ...usersYear.filter(u => !curDrv.has(u.id)).map(u => ({ id: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.name || u.id, login: u.name || "", groups: (u.driverGroups || []).map(GI.idOf).filter(Boolean) }))] };
+        const activeRange = new Map(devsYear.map(d => [d.id, [Date.parse(d.activeFrom) || 0, Date.parse(d.activeTo) || 8e15]]));
         setStep("Descargando los meses del año (lo ya descargado sale de la caché)"); setBusy(0);
         const raw = await GI.loadPeriod(c.api, c.database, fromKey, toKey, ruleIds, v => setBusy(v * 0.7), view.settings.scope_group_ids, { withFuel: false });
         raw.ruleIds = new Set(ruleIds); raw.complete = true;
@@ -520,21 +546,23 @@ ${pages.map((p, i) => `<div class="page">${head(p.title, p.sub)}${p.body}${foot(
         const rules = view.model.cat.rules;
         const S = view.settings;
         const models = {
-          all: GI.buildModel(raw, view.model.cat, S),
-          tel: GI.buildModel(raw, view.model.cat, { ...S, _src: "tel", rule_mapping: GI.mappingForSource(S, rules, "tel") }),
-          vid: GI.buildModel(raw, view.model.cat, { ...S, _src: "vid", rule_mapping: GI.mappingForSource(S, rules, "vid") }),
+          all: GI.buildModel(raw, cat2, S),
+          tel: GI.buildModel(raw, cat2, { ...S, _src: "tel", rule_mapping: GI.mappingForSource(S, rules, "tel") }),
+          vid: GI.buildModel(raw, cat2, { ...S, _src: "vid", rule_mapping: GI.mappingForSource(S, rules, "vid") }),
         };
+        // mismos filtros de grupos, tipo y servicio que el add-in, ahora con los vehículos archivados
+        const idsR = view.devFilter ? GI.filterDevices(models.all, view.devFilter) : new Set([...view.ids, ...cat2.devices.filter(d => d.archived).map(d => d.id)]);
         const riskKeys = (GI.CATEGORIES || []).filter(x => x.kind === "riesgo").map(x => x.key);
         const sel = cats && cats.length && riskKeys.some(k => !cats.includes(k) && view.series.some(s => (s.evByCat[k] || 0) > 0)) ? new Set(cats) : null;
-        const D = computeData(models, view.ids, view.driverOk, focus, sel, an);
+        const D = computeData(models, idsR, view.driverOk, focus, sel, an);
         // Ubicación de los eventos importantes y de los del mapa de calor (hasta 600 por análisis)
         setStep("Ubicando los eventos en el mapa"); setBusy(0.75);
-        const want = [...D.imp.slice(0, 30), ...D.an.flatMap(a => a.evs.slice(0, 600))];
+        const want = [...D.imp.flatMap(x => x.evs.slice(0, 8)), ...D.an.flatMap(a => a.evs.slice(0, 600))];
         const locs = want.length ? await GI.loadEventLocations(c.api, want, p => setBusy(0.75 + p * 0.2)) : new Map();
         // Checklist (DVIR)
         setStep("Checklist (DVIR)"); setBusy(0.96);
         let dvir = null;
-        try { dvir = await loadDvir(c.api, D.months, view.ids, D.M.map(x => x.veh)); } catch (e) { console.warn("[Geotab Insights] DVIR", e); dvir = null; }
+        try { dvir = await loadDvir(c.api, D.months, idsR, activeRange); } catch (e) { console.warn("[Geotab Insights] DVIR", e); dvir = null; }
         const A = models.all;
         const htmlTxt = reportHtml(D, {
           lang: L, codes, client: client.trim(), comments: comments.trim(), database: c.database || "", locs, dvir,
