@@ -128,7 +128,7 @@
             const et = start + rnd() * (stop - start);
             const id = "e" + (++eid);
             exceptions.push({ id, rule: { id: rule }, device: { id: d.id }, driver: rnd() < 0.5 && drv ? { id: drv.id } : "UnknownDriverId",
-              activeFrom: new Date(et).toISOString(), activeTo: new Date(et + 20000).toISOString(), duration: "00:00:20", state: "ExceptionEventStateValidId" });
+              activeFrom: new Date(et).toISOString(), activeTo: new Date(et + 20000).toISOString(), duration: "00:00:20", distance: 0.4, state: "ExceptionEventStateValidId" });
             const fr = (et - start) / (stop - start);
             // 12% de los eventos en una "curva peligrosa" fija (para probar puntos calientes).
             const curve = rnd() < 0.12;

@@ -34,9 +34,12 @@
         const x = byBucket.get(bk) || { key: bk, km: 0, w: 0, n: 0 };
         return { ...x, label: GI.bucketLabel(bk, view.gran), risk: x.km >= 30 ? (x.w / x.km) * 100 : null };
       });
-      return { rf, fat, row, tot, series };
+      // Puntaje de seguridad (escala Geotab) del conductor: período completo y por período.
+      const gs = GI.gsOf(model, GI.driverCell(model, me.id, ids));
+      const sser = GI.scoreSeries(model, ids, view.gran, cells);
+      return { rf, fat, row, tot, series, gs, sser };
     }, [view]);
-    const { fat, row, tot, series } = data;
+    const { fat, row, tot, series, gs, sser } = data;
     const risk = tot.km > 0 ? (tot.w / tot.km) * 100 : null;
     const idlePct = tot.dh + tot.ih > 0 ? (tot.ih / (tot.dh + tot.ih)) * 100 : null;
 
@@ -49,9 +52,9 @@
         : html`<p className="muted small" style=${{ margin: "0 0 10px" }}>Te comparamos con el promedio de la empresa (${n0(b.vehicles)} vehículos, del ${b.from} al ${b.to}). Solo ves tus propios datos.</p>`}
       <div className="readouts">
         <${Kpi} label="Km recorridos" value=${n0(tot.km)} sub=${html`<span>${n1(tot.dh)} h de manejo</span>`} />
-        <${Kpi} label="Mi índice de riesgo" value=${n2(risk)} unit="pts/100 km"
-          sub=${html`<span>${b ? "empresa: " + n2(b.fleetIdx) + " (" + fx(risk / b.fleetIdx) + ")" : "–"}</span>`}
-          hint="Suma de tus infracciones (cada una por el peso de su categoría) cada 100 km. El ralentí no cuenta." />
+        <${Kpi} label="Mi puntaje de seguridad" value=${GI.ScoreCell ? html`<${GI.ScoreCell} v=${gs.score} cls=${gs.scoreCls} big />` : n1(gs.score)}
+          sub=${html`<span>${gs.scoreCls ? GI.GS_CLASS[gs.scoreCls].label : ""}${b && b.fleetScore != null ? " · empresa: " + n1(b.fleetScore) : ""}</span>`}
+          hint="Escala Geotab: 0 = peor, 100 = mejor. Cada infracción resta puntos según los km que manejaste y el peso de su regla." />
         <${Kpi} label="Infracciones" value=${n0(tot.n)} sub=${html`<span>${n2((tot.n / tot.km) * 100)} cada 100 km</span>`} />
         <${Kpi} label="Ralentí" value=${GI.fmtPct(idlePct)} unit="del tiempo" sub=${html`<span>${b && b.idlePct != null ? "empresa: " + GI.fmtPct(b.idlePct) : "–"}</span>`} />
         ${fat ? html`<${Kpi} label="Límites de jornada" value=${fat.level === "alta" ? "Muchos" : fat.level === "media" ? "Algunos" : "Pocos"} sub=${html`<span>${fat.flags} de 5 límites superados</span>`} />` : null}
@@ -59,14 +62,14 @@
       <div className="subnav"><${Segmented} value=${sec} onChange=${setSec} options=${[
         { value: "resumen", label: "Resumen" }, { value: "exposicion", label: "Horarios y tramos" }, { value: "fatiga", label: "Jornada y fatiga" }]} /></div>
       ${sec === "resumen" ? html`
-        <${Panel} title="Mi evolución" hint="Tu índice de riesgo en cada período (los períodos con menos de 30 km quedan vacíos). La línea punteada es el promedio de la empresa.">
+        <${Panel} title="Mi evolución" hint="Tu puntaje de seguridad en cada período (los períodos con menos de 30 km quedan vacíos). La línea punteada es el promedio de la empresa.">
           <${ChartView} height=${240} config=${{
             type: "line",
-            data: { labels: series.map(s => s.label), datasets: [
-              { label: "Mi riesgo", data: series.map(s => (s.risk == null ? null : GI.round(s.risk, 2))), borderColor: "#0078d3", backgroundColor: "#0078d31f", fill: true, tension: 0.3, spanGaps: true },
-              ...(b ? [{ label: "Empresa", data: series.map(() => GI.round(b.fleetIdx, 2)), borderColor: "#b3bcc7", borderDash: [6, 4], pointRadius: 0, fill: false }] : []),
+            data: { labels: sser.map(s => s.label), datasets: [
+              { label: "Mi puntaje", data: sser.map(s => (s.km >= 30 && s.score != null ? GI.round(s.score, 1) : null)), borderColor: "#0078d3", backgroundColor: "#0078d31f", fill: false, tension: 0.3, spanGaps: true },
+              ...(b && b.fleetScore != null ? [{ label: "Empresa", data: sser.map(() => GI.round(b.fleetScore, 1)), borderColor: "#b3bcc7", borderDash: [6, 4], pointRadius: 0, fill: false }] : []),
             ] },
-            options: { plugins: { legend: { display: !!b } }, scales: { y: { beginAtZero: true, title: { display: true, text: "pts/100 km" } } } },
+            options: { plugins: { legend: { display: !!(b && b.fleetScore != null) } }, scales: { y: { max: 100, title: { display: true, text: "puntaje (100 = mejor)" } } } },
           }} />
         <//>
         <${Panel} title="Mis infracciones por tipo" hint="Tus infracciones cada 100 km de cada categoría comparadas con el promedio de la empresa. Por encima de ×1, tenés más que el promedio.">

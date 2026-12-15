@@ -1435,3 +1435,10 @@
 #gi3-root .ft-alert-why { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 4px 0 8px; }
 #gi3-root .cfg-rule-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
 #gi3-root .srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+#gi3-root .gs-cell { display: inline-block; min-width: 3.4em; padding: 1px 6px; border-radius: 4px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+#gi3-root .gs-cell.big { font-size: 1.15em; padding: 2px 8px; }
+#gi3-root .gs-dist { display: inline-flex; gap: 4px; }
+#gi3-root .gs-dist .gs-cell { min-width: 2.2em; text-align: center; }
+#gi3-root .gs-weights { margin: 4px 0 8px; }
+#gi3-root .gs-cfg select[multiple] { min-width: 260px; }
+#gi3-root .gs-th { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }

@@ -197,27 +197,34 @@
     const noCoach = P.filter(r => !openCoachOf(coaches, r.id).length);
     // Eje vertical: hasta el percentil 95 para que el grueso no quede aplastado contra el 0;
     // los que pasan el tope se dibujan arriba, con un triángulo.
+    const S = !!m.byScore; // versión Shell: puntaje (0–100), eje invertido (más arriba = peor)
+    const val = r => (S ? r.score : r.risk), fmtV = v => (S ? GI.fmtNum(v, 1) + " puntos" : n2(v) + " pts/100 km");
+    const mV = S ? m.mScore : m.mRisk;
     const risks = m.pts.map(r => r.risk).sort((a, b) => a - b);
     const p95 = risks[Math.floor(risks.length * 0.95)] || 1;
-    const yRaw = Math.max(m.mRisk * 2.5, p95 * 1.15, 0.5), yMax = yRaw > 2 ? Math.ceil(yRaw) : Math.ceil(yRaw * 2) / 2;
-    const data = q => m.groups[q].map(r => ({ x: GI.round(r.km, 0), y: Math.min(GI.round(r.risk, 2), yMax), real: r.risk, name: r.name, id: r.id }));
+    const yRaw = Math.max(m.mRisk * 2.5, p95 * 1.15, 0.5), yMax0 = yRaw > 2 ? Math.ceil(yRaw) : Math.ceil(yRaw * 2) / 2;
+    const scs = S ? m.pts.map(r => r.score).sort((a, b) => a - b) : [];
+    const yLo = S ? Math.max(0, Math.floor(Math.min(scs[Math.floor(scs.length * 0.05)] || 0, mV - 5) / 5) * 5) : 0;
+    const yMax = S ? 100 : yMax0;
+    const out = r => (S ? r.score < yLo : r.risk > yMax);
+    const data = q => m.groups[q].map(r => ({ x: GI.round(r.km, 0), y: S ? Math.max(GI.round(r.score, 1), yLo) : Math.min(GI.round(r.risk, 2), yMax), real: val(r), off: out(r), name: r.name, id: r.id }));
     const cfg = {
       type: "scatter",
       data: { datasets: ["prioridad", "corregir", "reconocer", "bajo"].map(q => { const d = data(q); return { label: QLAB[q], data: d, clip: false, backgroundColor: QCOL[q], borderColor: "#ffffff", borderWidth: 1,
-        pointRadius: d.map(p => (p.real > yMax ? 7 : q === "prioridad" ? 6 : 5)), pointStyle: d.map(p => (p.real > yMax ? "triangle" : "circle")), pointHoverRadius: 8 }; }) },
+        pointRadius: d.map(p => (p.off ? 7 : q === "prioridad" ? 6 : 5)), pointStyle: d.map(p => (p.off ? "triangle" : "circle")), pointHoverRadius: 8 }; }) },
       options: { maintainAspectRatio: false,
-        scales: { x: { title: { display: true, text: "Km manejados en el período (exposición) →" }, ticks: { callback: v => n0(v) } }, y: { title: { display: true, text: "Riesgo: puntos cada 100 km →" }, min: 0, max: yMax, ticks: { callback: v => GI.fmtNum(v, v % 1 ? 1 : 0) } } },
+        scales: { x: { title: { display: true, text: "Km manejados en el período (exposición) →" }, ticks: { callback: v => n0(v) } }, y: { title: { display: true, text: S ? "Puntaje de seguridad (más arriba = peor) →" : "Riesgo: puntos cada 100 km →" }, min: S ? yLo : 0, max: yMax, reverse: S, ticks: { callback: v => GI.fmtNum(v, v % 1 ? 1 : 0) } } },
         interaction: { mode: "nearest", intersect: true }, layout: { padding: { top: 12, right: 10 } },
         onClick: (e, els, ch) => { const el = els && els[0]; if (el && onDriver) onDriver(ch.data.datasets[el.datasetIndex].data[el.index].id); },
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: it => it.raw.name + " · " + n0(it.raw.x) + " km · " + n2(it.raw.real) + " pts/100 km" } } } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: it => it.raw.name + " · " + n0(it.raw.x) + " km · " + fmtV(it.raw.real) } } } },
       plugins: [{ id: "med", beforeDatasetsDraw(ch) { const { x, y } = ch.scales; const c2 = ch.ctx; c2.save();
-        const px = x.getPixelForValue(m.mKm), py = y.getPixelForValue(m.mRisk);
+        const px = x.getPixelForValue(m.mKm), py = y.getPixelForValue(mV);
         // fondo suave en el cuadrante de prioridad
         c2.fillStyle = "rgba(254,90,63,0.06)"; c2.fillRect(px, y.top, x.right - px, py - y.top);
         c2.strokeStyle = "#66788c"; c2.setLineDash([5, 4]);
         c2.beginPath(); c2.moveTo(px, y.top); c2.lineTo(px, y.bottom); c2.moveTo(x.left, py); c2.lineTo(x.right, py); c2.stroke(); c2.setLineDash([]);
         c2.font = "500 12px Roboto, sans-serif"; c2.fillStyle = "#3c5164";
-        c2.textAlign = "right"; c2.fillText("Promedio de la flota: " + n2(m.mRisk) + " pts/100 km", x.right - 6, py - 6);
+        c2.textAlign = "right"; c2.fillText("Promedio de la flota: " + fmtV(mV), x.right - 6, py - 6);
         c2.textAlign = "left"; c2.fillText("Mitad de la flota: " + n0(m.mKm) + " km", px + 6, y.top + 14);
         c2.font = "700 12px Roboto, sans-serif";
         c2.fillStyle = "#c2381f"; c2.textAlign = "right"; c2.fillText("PRIORIDAD 1", x.right - 6, y.top + 14);
@@ -226,26 +233,26 @@
         c2.fillStyle = "#66788c"; c2.textAlign = "left"; c2.fillText("BAJO RIESGO", x.left + 6, y.bottom - 8);
         c2.restore(); } }],
     };
-    const over = m.pts.filter(r => r.risk > yMax).length;
+    const over = m.pts.filter(out).length;
     const coachTxt = r => (openCoachOf(coaches, r.id).length ? "con coaching" : null);
-    const byRisk = (x, y) => y.risk - x.risk, byKm = (x, y) => y.km - x.km;
+    const byRisk = S ? (x, y) => x.score - y.score : (x, y) => y.risk - x.risk, byKm = (x, y) => y.km - x.km;
     const Q = [
-      { q: "prioridad", cls: "prio", title: "Prioridad 1", order: "mayor riesgo total primero", rows: P,
-        text: m.prioKmShare != null ? "Muchos km y conducta peor que el promedio. Manejan el " + n0(m.prioKmShare) + "% de los km y generan el " + n0(m.prioRiskShare) + "% del riesgo." : "Muchos km y conducta peor que el promedio.",
-        info: coachTxt, act: noCoach.length ? html`<${CoachMany} view=${view} rows=${noCoach} label=${"Asignar coaching a los " + n0(noCoach.length) + " sin acción"} reason=${() => "Prioridad 1 en la matriz: muchos km y riesgo por km sobre el promedio de la flota."} />` : null },
+      { q: "prioridad", cls: "prio", title: "Prioridad 1", order: S ? "peor puntaje primero" : "mayor riesgo total primero", rows: P,
+        text: m.prioKmShare != null ? "Muchos km y conducta peor que el promedio. Manejan el " + n0(m.prioKmShare) + "% de los km y generan el " + n0(m.prioRiskShare) + (S ? "% de los puntos perdidos." : "% del riesgo.") : "Muchos km y conducta peor que el promedio.",
+        info: coachTxt, act: noCoach.length ? html`<${CoachMany} view=${view} rows=${noCoach} label=${"Asignar coaching a los " + n0(noCoach.length) + " sin acción"} reason=${() => (S ? "Prioridad 1 en la matriz: muchos km y puntaje por debajo del promedio de la flota." : "Prioridad 1 en la matriz: muchos km y riesgo por km sobre el promedio de la flota.")} />` : null },
       { q: "corregir", cls: "", title: "Corregir conducta", order: "peor conducta primero", rows: [...m.groups.corregir].sort(byRisk),
         text: "Pocos km pero conducta peor que el promedio: conviene intervenir antes de que sumen km.", info: coachTxt,
-        act: (() => { const nc = m.groups.corregir.filter(r => !openCoachOf(coaches, r.id).length); return nc.length ? html`<${CoachMany} view=${view} rows=${nc} label=${"Asignar coaching a los " + n0(nc.length) + " sin acción"} reason=${() => "Corregir conducta en la matriz: riesgo por km sobre el promedio de la flota."} />` : null; })() },
+        act: (() => { const nc = m.groups.corregir.filter(r => !openCoachOf(coaches, r.id).length); return nc.length ? html`<${CoachMany} view=${view} rows=${nc} label=${"Asignar coaching a los " + n0(nc.length) + " sin acción"} reason=${() => (S ? "Corregir conducta en la matriz: puntaje por debajo del promedio de la flota." : "Corregir conducta en la matriz: riesgo por km sobre el promedio de la flota.")} />` : null; })() },
       { q: "reconocer", cls: "", title: "Reconocer", order: "más km primero", rows: [...m.groups.reconocer].sort(byKm),
         text: "Muchos km y conducta mejor que el promedio: buenos tutores para los nuevos.", copy: true },
-      { q: "bajo", cls: "", title: "Bajo riesgo", order: "los más cerca del promedio primero", rows: [...m.groups.bajo].sort(byRisk),
+      { q: "bajo", cls: "", title: "Bajo riesgo", order: S ? "peor puntaje primero" : "los más cerca del promedio primero", rows: [...m.groups.bajo].sort(byRisk),
         text: "Pocos km y conducta mejor que el promedio: seguimiento normal." },
     ];
     return html`<${Panel} title="A quién intervenir primero"
-      sub=${html`Cada punto es un conductor con al menos ${n0(minKm)} km en el período. <b>Hacia la derecha</b> maneja más km; <b>hacia arriba</b> tiene más puntos de riesgo cada 100 km. Click en un punto para abrir su ficha.`}
-      hint=${"Los puntos de riesgo son las infracciones ponderadas por su peso (Configuración → Reglas y objetivos). Mala conducta = más puntos cada 100 km que el promedio de la flota (" + n2(m.mRisk) + "), que es el total de puntos dividido el total de km. Muchos km = más km que la mitad de los conductores (" + n0(m.mKm) + " km)."}>
+      sub=${html`Cada punto es un conductor con al menos ${n0(minKm)} km en el período. <b>Hacia la derecha</b> maneja más km; <b>hacia arriba</b> ${S ? "tiene peor puntaje de seguridad" : "tiene más puntos de riesgo cada 100 km"}. Click en un punto para abrir su ficha.`}
+      hint=${S ? "El puntaje de seguridad es la escala Geotab (0 = peor, 100 = mejor) con los pesos de Configuración → Puntaje. Mala conducta = puntaje por debajo del promedio de la flota (" + GI.fmtNum(mV, 1) + "), que es el promedio simple de los conductores, como en el informe de Geotab." : "Los puntos de riesgo son las infracciones ponderadas por su peso (Configuración → Reglas y objetivos). Mala conducta = más puntos cada 100 km que el promedio de la flota (" + n2(m.mRisk) + "), que es el total de puntos dividido el total de km. Muchos km = más km que la mitad de los conductores (" + n0(m.mKm) + " km)."}>
       <div className="mg-matrix-chart"><${ChartView} config=${cfg} height=${420} /></div>
-      <p className="small muted mg-crit"><b>Criterio:</b> la línea horizontal es el promedio de la flota (${n2(m.mRisk)} puntos cada 100 km): arriba de esa línea, la conducta es peor que el promedio. La vertical separa a la mitad de los conductores que más km manejó (${n0(m.mKm)} km o más).${over ? " Los " + n0(over) + " triángulos de arriba superan el tope del gráfico; el valor real está en el detalle al pasar el mouse." : ""}</p>
+      ${S ? html`<p className="small muted mg-crit"><b>Criterio:</b> la línea horizontal es el puntaje promedio de la flota (${GI.fmtNum(mV, 1)} puntos, escala Geotab): arriba de esa línea, el puntaje es peor que el promedio. La vertical separa a la mitad de los conductores con más km (${n0(m.mKm)} km).${over ? " Los triángulos tienen un puntaje más bajo que el eje." : ""}</p>` : html`<p className="small muted mg-crit"><b>Criterio:</b> la línea horizontal es el promedio de la flota (${n2(m.mRisk)} puntos cada 100 km): arriba de esa línea, la conducta es peor que el promedio. La vertical separa a la mitad de los conductores que más km manejó (${n0(m.mKm)} km o más).${over ? " Los " + n0(over) + " triángulos de arriba superan el tope del gráfico; el valor real está en el detalle al pasar el mouse." : ""}</p>`}
       <div className="mg-quads">${Q.map(x => html`<${QuadCard} key=${x.q} x=${x} view=${view} onDriver=${onDriver} />`)}</div>
     <//>`;
   }
@@ -255,14 +262,14 @@
     const [all, setAll] = useState(false), [copied, setCopied] = useState(false);
     const rows = all ? x.rows : x.rows.slice(0, 5);
     function copy() {
-      const t = x.rows.map(r => r.name + "\t" + n0(r.km) + " km\t" + n2(r.risk) + " pts/100 km").join("\n");
+      const t = x.rows.map(r => r.name + "\t" + n0(r.km) + " km\t" + (r.score != null ? GI.fmtNum(r.score, 1) + " puntos" : n2(r.risk) + " pts/100 km")).join("\n");
       try { navigator.clipboard.writeText(t).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); } catch (e) {}
     }
     return html`<div className=${"mg-q " + x.cls}>
       <h3><span className="mg-qdot" style=${{ background: QCOL[x.q] }}></span>${x.title} · ${n0(x.rows.length)}</h3>
       <p>${x.text}</p>
       ${x.rows.length ? html`<div className="small muted mg-order">Orden: ${x.order}</div>
-        <ul className=${"mg-plist" + (all ? " mg-plist-all" : "")}>${rows.map(r => { const inf = x.info && x.info(r); return html`<li key=${r.id} title=${r.name + " · " + n0(r.km) + " km · " + n2(r.risk) + " pts/100 km" + (inf ? " · " + inf : "")}><button className="linkish" onClick=${() => onDriver && onDriver(r.id)}>${r.name}</button><span className="small muted">${n0(r.km)} km · ${n2(r.risk)} pts${inf ? html` · <b>${inf}</b>` : ""}</span></li>`; })}</ul>
+        <ul className=${"mg-plist" + (all ? " mg-plist-all" : "")}>${rows.map(r => { const inf = x.info && x.info(r); return html`<li key=${r.id} title=${r.name + " · " + n0(r.km) + " km · " + (r.score != null ? GI.fmtNum(r.score, 1) + " puntos" : n2(r.risk) + " pts/100 km") + (inf ? " · " + inf : "")}><button className="linkish" onClick=${() => onDriver && onDriver(r.id)}>${r.name}</button><span className="small muted">${n0(r.km)} km · ${r.score != null ? GI.fmtNum(r.score, 1) + " puntos" : n2(r.risk) + " pts"}${inf ? html` · <b>${inf}</b>` : ""}</span></li>`; })}</ul>
         ${x.rows.length > 5 ? html`<button type="button" className="linklike small mg-more" onClick=${() => setAll(!all)}>${all ? "Ver menos" : "Ver los " + n0(x.rows.length)}</button>` : null}
         <div className="mg-actions">${x.act || null}${x.copy ? html`<button className="btn small" onClick=${copy}>${copied ? "Copiada" : "Copiar lista"}</button>` : null}</div>`
       : html`<p className="small muted">Nadie en este grupo.</p>`}

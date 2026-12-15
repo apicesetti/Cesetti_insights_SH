@@ -401,6 +401,7 @@
         r: drv && drv !== "UnknownDriverId" && drv !== "NoDriverId" ? drv : null,
         t: new Date(ev.activeFrom).getTime(),
         h: GI.round(GI.durationToHours(ev.duration), 4),
+        k: GI.round(ev.distance || 0, 4), // km recorridos durante la excepción (puntaje por % de distancia)
       });
     }
     return out;
@@ -456,7 +457,7 @@
       fields: ["id", "device", "driver", "start", "stop", "distance", "drivingDuration", "idlingDuration", "stopPoint"],
       dateOf: r => new Date(r.start), compact: compactTrips }];
     const excDs = ruleIds.map(rid => ({
-      scope: "exc:" + rid + scopeKey, typeName: "ExceptionEvent", search: { ruleSearch: { id: rid }, ...devSearch },
+      scope: "exc2:" + rid + scopeKey, typeName: "ExceptionEvent", search: { ruleSearch: { id: rid }, ...devSearch },
       dateOf: r => new Date(r.activeFrom), compact: compactExceptions,
     }));
     const fuelDs = [FUEL_DIAG, IDLE_FUEL_DIAG].map(diag => ({
@@ -481,7 +482,7 @@
 
     const exceptions = [];
     for (const rid of ruleIds) {
-      const m = exc["exc:" + rid + scopeKey];
+      const m = exc["exc2:" + rid + scopeKey];
       if (!m) continue;
       for (const arr of m.values()) for (const ev of arr) exceptions.push({ ...ev, rule: rid });
     }

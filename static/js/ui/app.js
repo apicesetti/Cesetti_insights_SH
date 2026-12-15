@@ -40,12 +40,13 @@
 
   // Períodos como en MyGeotab: meses calendario completos (sin meses cortados).
   const PRESETS = [
-    ["month", "Este mes"], ["last_month", "Mes pasado"], ["3m", "Últimos 3 meses"], ["6m", "Últimos 6 meses"], ["12m", "Últimos 12 meses"],
+    ["month", "Este mes"], ["last_month", "Mes pasado"], ["3m", "Últimos 3 meses"], ["6m", "Últimos 6 meses"], ["year", "Este año"], ["12m", "Últimos 12 meses"],
   ];
   function rangeFor(preset) {
     const now = new Date(), y = now.getFullYear(), m = now.getMonth();
     const first = k => GI.dayKey(new Date(y, m - k, 1));
     if (preset === "last_month") return { from: first(1), to: GI.dayKey(new Date(y, m, 0)) };
+    if (preset === "year") return { from: GI.dayKey(new Date(y, 0, 1)), to: GI.dayKey(now) };
     const back = { month: 0, "3m": 2, "6m": 5, "12m": 11 }[preset];
     return { from: first(back != null ? back : 2), to: GI.dayKey(now) };
   }
@@ -199,7 +200,7 @@
     const [src, setSrc] = useState("all");
     const srcModel = useMemo(() => {
       if (!model || src === "all" || !GI.mappingForSource) return null;
-      try { return GI.buildModel(raw, catalogs, { ...settings, rule_mapping: GI.mappingForSource(settings, catalogs.rules, src) }); }
+      try { return GI.buildModel(raw, catalogs, { ...settings, _src: src, rule_mapping: GI.mappingForSource(settings, catalogs.rules, src) }); }
       catch (e) { console.error("[Geotab Insights] buildModel (fuente)", e); return null; }
     }, [model, src]);
     const groupsFlat = useMemo(() => (catalogs ? GI.flattenGroups(catalogs.groups) : []), [catalogs]);

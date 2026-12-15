@@ -185,7 +185,7 @@
 
   // ---------- Construcción del modelo ----------
   function emptyCell() {
-    return { km: 0, dh: 0, ih: 0, fuel: 0, kmFuel: 0, idleL: 0, idleMeasured: 0, idleCost: 0, fuelCost: 0, ev: {}, er: {}, w: 0, n: 0 };
+    return { km: 0, dh: 0, ih: 0, fuel: 0, kmFuel: 0, idleL: 0, idleMeasured: 0, idleCost: 0, fuelCost: 0, ev: {}, er: {}, ex: {}, w: 0, n: 0 };
   }
 
   function addCell(a, b) {
@@ -193,6 +193,7 @@
     a.idleL += b.idleL; a.idleMeasured += b.idleMeasured; a.idleCost += b.idleCost; a.fuelCost += b.fuelCost; a.w += b.w; a.n += b.n;
     for (const k in b.ev) a.ev[k] = (a.ev[k] || 0) + b.ev[k];
     for (const k in b.er) a.er[k] = (a.er[k] || 0) + b.er[k];
+    if (b.ex) { a.ex = a.ex || {}; for (const k in b.ex) a.ex[k] = (a.ex[k] || 0) + b.ex[k]; }
     return a;
   }
 
@@ -410,10 +411,12 @@
       const c = cell(ev.d, dk);
       c.ev[catKey] = (c.ev[catKey] || 0) + 1;
       c.er[ev.rule] = (c.er[ev.rule] || 0) + 1;
+      if (ev.k) c.ex[ev.rule] = (c.ex[ev.rule] || 0) + ev.k;
       if (w > 0) { c.w += w; c.n += 1; }
       const dc = drvCell(drv, ev.d, dk);
       dc.ev[catKey] = (dc.ev[catKey] || 0) + 1;
       dc.er[ev.rule] = (dc.er[ev.rule] || 0) + 1;
+      if (ev.k) dc.ex[ev.rule] = (dc.ex[ev.rule] || 0) + ev.k;
       if (w > 0) { dc.w += w; dc.n += 1; }
       if (j) {
         j.w = (j.w || 0) + w; j.nEv = (j.nEv || 0) + (w > 0 ? 1 : 0);
@@ -626,6 +629,14 @@
   }
 
   // Tabla por vehículo con su referencia de perfil.
+  // Puntaje de seguridad estilo Geotab (gscore.js) de una celda agregada.
+  function gsOf(model, c) {
+    if (!GI.gscoreOf || model.settings._src === "vid") return {}; // en "Video" el puntaje (reglas del GO) no aplica
+    if (!model._gs) { model._gs = GI.gscoreConfig(model.settings, model.cat.rules); GI._gsCfg = model._gs; GI._gsTh = model._gs.th; }
+    const g = GI.gscoreOf(c, model._gs);
+    return { score: g.score, scoreCls: g.cls, scoreItems: g.items, occ: g.occ };
+  }
+
   function vehicleRows(model, deviceIds) {
     const rows = [];
     for (const id of deviceIds) {
@@ -637,7 +648,7 @@
         id, name: d.name, profile: model.profileOf(id), vtype: model.vtypeOf.get(id), stype: model.serviceOf.get(id),
         serviceSource: model.serviceSource.get(id), fuelMeasured: model.fuelDevices.has(id),
         fuelType: model.fuelTypeOf.get(id), price: model.priceOf.get(id) || 0,
-        idleMeasured: model.idleMeasuredDevices.has(id), ...k,
+        idleMeasured: model.idleMeasuredDevices.has(id), ...k, ...gsOf(model, c),
       });
     }
     // Referencia L/100: objetivo del perfil o mediana del perfil.
@@ -704,7 +715,7 @@
         id: drv, unknown: drv === "_unknown",
         name: drv === "_unknown" ? "Sin conductor identificado" : model.driverName.get(drv) || drv,
         vehicles: vlist.length, stype: mainSvc ? mainSvc[0] : null,
-        ...k,
+        ...k, ...gsOf(model, c),
       });
     }
     return rows;
@@ -848,6 +859,31 @@
     return [...buckets.entries()].map(([bk, b]) => ({ key: bk, km: b.km, n: b.n, partial: b.days < expected(bk), rate: b.km > 0 ? (b.n / b.km) * 100 : null }));
   }
 
+  // Puntaje (escala Geotab) por período, para un conjunto de vehículos o de celdas de un conductor.
+  function scoreSeries(model, deviceIds, gran, cellsSource) {
+    const buckets = new Map();
+    for (const dk of model.dayKeys) {
+      const bk = GI.bucketKey(dk, gran);
+      if (!buckets.has(bk)) buckets.set(bk, { c: emptyCell(), days: 0 });
+      buckets.get(bk).days++;
+    }
+    const add = (dk, c) => { const b = buckets.get(GI.bucketKey(dk, gran)); if (b) addCell(b.c, c); };
+    if (cellsSource) {
+      for (const [ck, c] of cellsSource) { const [dev, dk] = ck.split("|"); if (deviceIds.has(dev)) add(dk, c); }
+    } else {
+      for (const dev of deviceIds) { const m = model.dd.get(dev); if (m) for (const [dk, c] of m) add(dk, c); }
+    }
+    const expected = bk => (gran === "day" ? 1 : gran === "week" ? 7 : new Date(+bk.slice(0, 4), +bk.slice(5, 7), 0).getDate());
+    return [...buckets.entries()].map(([bk, b]) => ({ key: bk, label: GI.bucketLabel(bk, gran), km: b.c.km, partial: b.days < expected(bk), ...gsOf(model, b.c) }));
+  }
+
+  // Celda agregada de un conductor (o de todos) en un conjunto de días.
+  function driverCell(model, drv, deviceIds, days) {
+    const c = emptyCell();
+    for (const [ck, dc] of model.drvCells.get(drv) || []) { const i = ck.indexOf("|"); if (deviceIds.has(ck.slice(0, i)) && (!days || days.has(ck.slice(i + 1)))) addCell(c, dc); }
+    return c;
+  }
+
   // ---------- Hallazgos ----------
   function findings(model, deviceIds, vRows, dRows) {
     const out = [];
@@ -871,11 +907,12 @@
         target: { tab: "combustible" } });
     }
     const known = dRows.filter(r => !r.unknown && r.km >= model.settings.drivers.min_km_ranking);
-    const riskyDrivers = known.filter(r => r.risk != null).sort((a, b) => b.risk - a.risk).slice(0, 3);
-    if (riskyDrivers.length && riskyDrivers[0].risk > 0) {
+    // Versión Shell: los conductores con peor puntaje de seguridad (escala Geotab).
+    const worst = known.filter(r => r.score != null).sort((a, b) => a.score - b.score).slice(0, 3);
+    if (worst.length && worst[0].score < 100) {
       out.push({ type: "oportunidad", sev: "alta", area: "seguridad",
-        title: "Conductores con mayor índice de riesgo",
-        text: riskyDrivers.map(r => r.name + " (" + GI.fmtNum(r.risk, 2) + " pts/100 km)").join(", ") + ".",
+        title: "Conductores con peor puntaje de seguridad",
+        text: worst.map(r => r.name + " (" + GI.fmtNum(r.score, 1) + " puntos)").join(", ") + ".",
         target: { tab: "conductores" } });
     }
     // Categoría que más aporta al riesgo
@@ -935,6 +972,7 @@
   }
 
   Object.assign(GI, {
+    gsOf, scoreSeries, driverCell, emptyCell, addCell,
     makeGroupResolver, pointInPolygon, makeZoneLocator, buildJourneys, counterDeltas,
     buildModel, filterDevices, driverFilter, riskChange, aggregate, series, kpis, vehicleRows, driverRows, routeRows, profileRows,
     milestoneImpact, findings, savings, linearTrend, rateSeries, targetFor, deviceInGroups,

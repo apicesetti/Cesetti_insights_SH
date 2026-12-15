@@ -17,11 +17,14 @@
     const profiles = {};
     for (const p of GI.profileRows(model, ids)) profiles[p.profile] = { risk: p.risk, l100: p.l100, idlePct: p.idlePct, vehicles: p.vehicles };
     const round = (v, d) => (v == null ? null : GI.round(v, d == null ? 4 : d));
+    // Puntaje promedio de la flota (escala Geotab): promedio simple de los conductores identificados.
+    const sc = GI.driverRows(model, ids, null).filter(r => !r.unknown && r.score != null && r.km >= ((model.settings.drivers || {}).min_km_ranking || 0)).map(r => r.score);
+    const fleetScore = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null;
     return {
       version: 1,
       from: model.dayKeys[0], to: model.dayKeys[model.dayKeys.length - 1],
       vehicles: ids.size, km: round(ex.totKm, 0),
-      fleetIdx: round(ex.fleetIdx), fleetRate: round(ex.fleetRate),
+      fleetIdx: round(ex.fleetIdx), fleetRate: round(ex.fleetRate), fleetScore: round(fleetScore, 2),
       idlePct: round(k.idlePct, 2), l100: round(k.l100, 2),
       byCat: Object.fromEntries(Object.entries(byCat).map(([c, v]) => [c, round(v)])),
       profiles,

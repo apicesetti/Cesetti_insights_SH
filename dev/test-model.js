@@ -3,7 +3,7 @@ const fs = require("fs");
 const vm = require("vm");
 const ctx = { window: {}, console, Date, Math, Map, Set, Number, JSON, Object, Array, String, Promise, setTimeout };
 vm.createContext(ctx);
-for (const f of ["util", "catalog", "model", "exposure", "riskfactors", "hotspots", "roads", "fatigue"]) {
+for (const f of ["util", "catalog", "model", "gscore", "exposure", "riskfactors", "hotspots", "roads", "fatigue"]) {
   vm.runInContext(fs.readFileSync(require("path").join(__dirname, "../static/js/core", f + ".js"), "utf8"), ctx);
 }
 const GI = ctx.window.GI;
@@ -621,5 +621,27 @@ assert.strictEqual(GI.durationToHours("00:11:42.0300000").toFixed(4), (11 / 60 +
   // sin llegada ni llaves en otro lado: no hay pruebas
   const none = GI.identInfer(j, new Map([["b2E7", D]]), [keys[0]], {});
   assert.strictEqual(none.conf, "baja");
+}
+{ // Puntaje Geotab: fila real del informe de Shell (nov 2026): J-I.Fernandez, 1.516,12 km → 95,1
+  const rules = [["r1", "Hard Acceleration"], ["r2", "Harsh Braking with Speed"], ["r3", "Harsh cornering Speed change"], ["r4", "Seatbelt"], ["r5", "SPEED"], ["r6", "Speed Coaching"]].map(([id, name]) => ({ id, name }));
+  const cfg = GI.gscoreConfig({ rule_mapping: {} }, rules);
+  assert.strictEqual(cfg.items.map(i => i.rules[0]).join(), "r1,r2,r3,r4,r5,r6");
+  const km = 1516.12;
+  // eventos que dan los puntajes parciales del informe: 95,8 / 94,7 / 100 / 100 / 99,6 / 88,3
+  const c = { km, er: { r1: 4, r2: 5, r6: 12 }, ex: { r5: km * 0.0007 } };
+  const g = GI.gscoreOf(c, cfg);
+  assert.strictEqual(GI.round(g.items.accel.s, 1), 95.8);
+  assert.strictEqual(GI.round(g.items.brake.s, 1), 94.7);
+  assert.strictEqual(GI.round(g.items.coach.s, 1), 87.3);
+  assert.ok(Math.abs(g.score - 94.9) < 0.3, "total " + g.score);
+  assert.strictEqual(g.cls, "leve");
+  assert.strictEqual(g.occ, 21);
+  // pocos km: 5 giros en 206,78 km → 61,1 (fila pablo.giustozzi)
+  assert.strictEqual(GI.round(GI.gscoreOf({ km: 206.78, er: { r3: 5 }, ex: {} }, cfg).items.corner.s, 1), 61.1);
+  // velocidad por % de distancia: 1 % → 100 − 1 × 9 = 91; más de 5 % → 0
+  assert.strictEqual(GI.gsDistScore(1), 91);
+  assert.strictEqual(GI.gsDistScore(5.5), 0);
+  assert.strictEqual(GI.gsClassOf(95, GI.GS_TH_DEFAULT), "bajo");
+  assert.strictEqual(GI.gsClassOf(59.9, GI.GS_TH_DEFAULT), "alto");
 }
 console.log("OK");

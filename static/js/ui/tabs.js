@@ -477,15 +477,32 @@
   }
 
   // Conductores: tasa por período (pts/100 km) y tendencia lineal.
-  function driverTrendMap(view, wOf) {
+  // Tendencia del puntaje (escala Geotab) de cada conductor por período completo con al menos 50 km.
+  function driverTrendMap(view) {
     const out = new Map();
     for (const [drv, cells] of view.model.drvCells) {
       if (drv === "_unknown" || (view.driverOk && !view.driverOk(drv))) continue;
-      const ser = GI.rateSeries(view.model, view.ids, view.gran, wOf || (c => c.w), cells).filter(x => !x.partial);
-      out.set(drv, { tr: GI.linearTrend(ser.map(x => (x.km >= 50 ? x.rate : null))), ser });
+      const ser = GI.scoreSeries(view.model, view.ids, view.gran, cells).filter(x => !x.partial);
+      out.set(drv, { tr: GI.linearTrend(ser.map(x => (x.km >= 50 ? x.score : null))), ser });
     }
     return out;
   }
+
+  // Puntaje de seguridad (escala Geotab, 0–100) con el color de su clasificación.
+  function ScoreCell({ v, cls, big }) {
+    if (v == null) return html`<span className="muted">–</span>`;
+    const c = (GI.GS_CLASS || {})[cls] || {};
+    return html`<span className=${"gs-cell" + (big ? " big" : "")} style=${{ background: c.color, color: c.text }} title=${c.label || ""}>${GI.fmtNum(v, 1)}</span>`;
+  }
+  // Tendencia del puntaje: bajar es empeorar.
+  function ScoreTrendCell({ tr, unit }) {
+    if (!tr) return html`<span className="muted small">pocos datos</span>`;
+    const v = tr.slope;
+    if (Math.abs(v) < 0.5) return html`<span className="delta flat">= estable</span>`;
+    return html`<span className=${"delta " + (v < 0 ? "bad" : "good")}>${v < 0 ? "▼" : "▲"} ${GI.fmtNum(Math.abs(v), 1)} pts por ${unit}</span>`;
+  }
+  const clamp100 = v => (v == null ? null : Math.max(0, Math.min(100, v)));
+  const lobOf = (view, id) => (GI.lobIndex ? GI.lobIndex(view.model).get(id) : null) || null;
 
   function TrendCell({ tr, unit }) {
     if (!tr || tr.slopePct == null) return html`<span className="muted small">pocos datos</span>`;
@@ -558,7 +575,7 @@
     // Índice de riesgo total proyectado
     const riskSer = GI.rateSeries(view.model, view.ids, view.gran, wOf || (c => c.w)).filter(x => !x.partial);
     const riskTr = GI.linearTrend(riskSer.map(x => (x.km >= 100 ? x.rate : null)));
-    const rising = [...driverTrends.values()].filter(d => d.tr && d.tr.slopePct > 15 && d.tr.current > 0).length;
+    const rising = [...driverTrends.values()].filter(d => d.tr && d.tr.slope < -1).length;
     const statusCell = r => {
       const map = { "va a superar": "bad", "sobre y subiendo": "bad", "sobre, bajando": "flat", "dentro": "good", "sin objetivo": "flat" };
       let text = r.status;
@@ -571,7 +588,7 @@
         <${Kpi} label=${(cats ? "Índice de lo elegido en " : "Índice de riesgo en ") + horizon + " " + GRAN_PLURAL[view.gran]} value=${riskTr ? n2(riskTr.at(horizon)) : "–"} unit="pts/100 km"
           sub=${riskTr ? html`hoy ${n2(riskTr.current)} <${TrendCell} tr=${riskTr} unit=${unit} />` : "pocos datos"} />
         <${Kpi} label="Reglas que van a superar su objetivo" value=${n0(warn.length)} sub=${rows.filter(r => r.target).length ? "de " + rows.filter(r => r.target).length + " con objetivo" : "Cargá objetivos en Configuración → Reglas"} />
-        <${Kpi} label="Conductores con riesgo en aumento" value=${n0(rising)} sub="tendencia de más de 15% por período" />
+        <${Kpi} label="Conductores con puntaje en baja" value=${n0(rising)} sub="pierden más de 1 punto por período" />
       </div>
       <${DataTable} rowKey=${r => r.id} rows=${rows} limit=${12} defaultSort=${{ key: "prio", dir: "desc" }} columns=${[
         { key: "name", label: "Regla", fmt: r => html`${r.name}<span className="tag">${GI.catLabel(r.cat)}</span>` },
@@ -619,29 +636,32 @@
       return { key: c.key, label: c.label, n, per100: total.km ? (n / total.km) * 100 : null,
         share: total.weighted ? (w / total.weighted) * 100 : 0, trend: tr.ch, on: !filtered || selKeys.includes(c.key) };
     });
-    const driverTrends = useMemo(() => driverTrendMap(view, wOf), [view, filtered ? selKeys.join() : ""]);
+    const driverTrends = useMemo(() => driverTrendMap(view), [view]);
     const minKm = view.settings.drivers.min_km_ranking;
     // conductores y vehículos con el riesgo de las categorías elegidas
     const drivers = useMemo(() => {
       const base = view.dRows.filter(r => !r.unknown && r.km >= minKm);
-      if (!filtered) return base.map(r => ({ ...r, tr: (driverTrends.get(r.id) || {}).tr }));
+      const lob = r => (lobOf(view, r.id) || {}).lob || "";
+      if (!filtered) return base.map(r => ({ ...r, lob: lob(r), tr: (driverTrends.get(r.id) || {}).tr }));
       return base.map(r => {
-        let n = 0, w = 0, km = 0;
-        for (const [ck, c] of view.model.drvCells.get(r.id) || []) { if (!view.ids.has(ck.split("|")[0])) continue; km += c.km; n += nOf(c); w += wOf(c); }
-        return { ...r, events: n, risk: km > 0 ? (w / km) * 100 : null, tr: (driverTrends.get(r.id) || {}).tr };
+        let n = 0;
+        for (const [ck, c] of view.model.drvCells.get(r.id) || []) { if (!view.ids.has(ck.split("|")[0])) continue; n += nOf(c); }
+        return { ...r, lob: lob(r), events: n, tr: (driverTrends.get(r.id) || {}).tr };
       });
     }, [view, driverTrends]);
     const vehicles = useMemo(() => {
       const base = view.vRows.filter(r => r.km >= 100);
       if (!filtered) return base;
       return base.map(r => {
-        let n = 0, w = 0, km = 0;
-        for (const c of (view.model.dd.get(r.id) || new Map()).values()) { km += c.km; n += nOf(c); w += wOf(c); }
-        return { ...r, events: n, risk: km > 0 ? (w / km) * 100 : null, riskMax: null };
+        let n = 0;
+        for (const c of (view.model.dd.get(r.id) || new Map()).values()) n += nOf(c);
+        return { ...r, events: n };
       });
     }, [view, filtered ? selKeys.join() : ""]);
-    const risingDrivers = drivers.filter(d => d.tr && d.tr.slopePct > 15 && d.tr.current > 0);
-    const lastValue = r => { const t = driverTrends.get(r.id); const x = t && [...t.ser].reverse().find(p => p.km >= 50); return x ? x.rate : null; };
+    const risingDrivers = drivers.filter(d => d.tr && d.tr.slope < -1);
+    const lastPt = r => { const t = driverTrends.get(r.id); return (t && [...t.ser].reverse().find(p => p.km >= 50)) || null; };
+    const lastValue = r => (lastPt(r) || {}).score;
+    const H = view.gran === "day" ? 14 : view.gran === "week" ? 4 : 2;
     if (src && src !== "all" && !srcBusy && !view.series.some(x => GI.sum(Object.values(x.evByCat || {})) > 0)) return html`<div>${srcBar}<${Info}>No hay eventos de ${src === "vid" ? "video (cámaras)" : "telemática"} en el período y los grupos elegidos. La fuente de cada regla se puede corregir en Configuración → Reglas.<//></div>`;
     if (!GI.riskRuleIds(view.settings.rule_mapping).length) return html`<${Info} tone="warn">Todavía no hay reglas asignadas a categorías de riesgo, así que no hay infracciones para analizar. Un administrador las asigna en Configuración → Reglas y objetivos.<//>`;
     const what = filtered ? (selKeys.length <= 3 ? selKeys.map(k => GI.catLabel(k)).join(", ") : selKeys.length + " categorías") : null;
@@ -650,40 +670,42 @@
     return html`<div>
       ${srcBar}
       <${EventsEvolution} view=${view} riskCats=${riskCats} onDriver=${onDriver} sel=${sel} setSel=${setSel} onMap=${onMap} src=${src} />
+      ${GI.GScorePanel && src !== "vid" ? html`<${GI.GScorePanel} view=${view} onDriver=${onDriver} />` : null}
       ${filtered ? html`<div className="filterbar sf-filter" role="status"><span>Los cuadros de abajo muestran solo:</span>
         ${selKeys.map(k => html`<span key=${k} className="fchip"><span className="dot" style=${{ background: GI.CHART_SLOTS.includes(k) ? GI.catColor(k) : GI.OTHER_COLOR }}></span>${GI.catLabel(k)}<button aria-label=${"Quitar " + GI.catLabel(k)} onClick=${() => setSel(s => (s.length > 1 ? s.filter(x => x !== k) : allKeys))}>×</button></span>`)}
         <button className="btn link small" onClick=${() => setSel(allKeys)}>Ver todas</button></div>` : null}
-      <${Panel} title=${sub("Conductores con más infracciones por km")} hint=${"Índice de riesgo de cada conductor con al menos " + minKm + " km" + (filtered ? ", contando solo las categorías elegidas en Evolución" : "") + ". La tendencia es la pendiente de su índice en los últimos " + GRAN_PLURAL[view.gran] + ". Click para ver el detalle."}>
-        <${DataTable} rowKey=${r => r.id} rows=${drivers} limit=${10} onRowClick=${r => onDriver(r.id)} defaultSort=${{ key: "risk", dir: "desc" }} columns=${[
+      <${Panel} title=${sub("Conductores con peor puntaje")} hint=${"Puntaje de seguridad (escala Geotab: 0 = peor, 100 = mejor) de cada conductor con al menos " + minKm + " km. Se calcula con las reglas y los pesos de Configuración → Puntaje" + (filtered ? "; las categorías elegidas en Evolución filtran solo la columna de eventos" : "") + ". La tendencia es cuántos puntos gana o pierde por " + unit + ". Click para ver el detalle."}>
+        <${DataTable} rowKey=${r => r.id} rows=${drivers} limit=${10} onRowClick=${r => onDriver(r.id)} defaultSort=${{ key: "score", dir: "asc" }} columns=${[
           { key: "name", label: "Conductor" },
+          { key: "lob", label: "Línea", fmt: r => r.lob || html`<span className="muted">–</span>` },
           { key: "km", label: "Km", align: "num", fmt: r => n0(r.km) },
           { key: "events", label: filtered ? "Eventos" : "Infracciones", align: "num", fmt: r => n0(r.events) },
-          { key: "risk", label: riskLabel, align: "num", fmt: r => n2(r.risk), title: "Puntos cada 100 km" },
-          { key: "trend", label: "Tendencia", value: r => (r.tr ? r.tr.slopePct : null), fmt: r => html`<${TrendCell} tr=${r.tr} unit=${unit} />` },
+          { key: "score", label: "Puntaje", align: "num", fmt: r => html`<${ScoreCell} v=${r.score} cls=${r.scoreCls} />`, title: "0 = peor, 100 = mejor" },
+          { key: "trend", label: "Tendencia", value: r => (r.tr ? r.tr.slope : null), fmt: r => html`<${ScoreTrendCell} tr=${r.tr} unit=${unit} />` },
         ]} empty="No hay conductores identificados con suficientes km." />
       <//>
       <${ForecastPanel} view=${view} driverTrends=${driverTrends} cats=${filtered ? selKeys : null} wOf=${wOf} />
       <div className="grid-2">
-        <${Panel} title=${sub("Conductores con riesgo en aumento")} hint="Alerta temprana: conductores cuyo índice de riesgo viene subiendo más de 15% por período. Conviene intervenir antes de que lleguen al tope del ranking.">
-          <${DataTable} rowKey=${r => r.id} rows=${risingDrivers} limit=${10} onRowClick=${r => onDriver(r.id)} defaultSort=${{ key: "proj", dir: "desc" }} columns=${[
+        <${Panel} title="Conductores con puntaje en baja" hint="Alerta temprana: conductores cuyo puntaje viene bajando más de 1 punto por período. Conviene intervenir antes de que lleguen al fondo del ranking.">
+          <${DataTable} rowKey=${r => r.id} rows=${risingDrivers} limit=${10} onRowClick=${r => onDriver(r.id)} defaultSort=${{ key: "proj", dir: "asc" }} columns=${[
             { key: "name", label: "Conductor" },
-            { key: "avg", label: "Período", align: "num", value: r => r.risk, fmt: r => n2(r.risk),
-              help: "Índice de riesgo promedio del conductor en todo el período cargado" + (filtered ? ", con las categorías elegidas." : " (el mismo que muestra su ficha).") },
-            { key: "last", label: (unit === "semana" ? "Última " : "Último ") + unit, align: "num", value: r => lastValue(r), fmt: r => n2(lastValue(r)),
-              help: "Índice de riesgo real del conductor en " + (unit === "semana" ? "la última semana completa" : "el último " + unit + " completo") + " con al menos 50 km (sin contar " + (unit === "semana" ? "la semana" : "el " + unit) + " en curso)." },
-            { key: "proj", label: "Proyectado", align: "num", value: r => r.tr.at(view.gran === "day" ? 14 : view.gran === "week" ? 4 : 2), fmt: r => n2(r.tr.at(view.gran === "day" ? 14 : view.gran === "week" ? 4 : 2)),
-              help: "Valor estimado en " + (view.gran === "day" ? "14 días" : view.gran === "week" ? "4 semanas" : "2 meses") + " si sigue la tendencia actual (recta ajustada a sus últimos períodos completos)." },
-            { key: "trend", label: "Tendencia", value: r => r.tr.slopePct, fmt: r => html`<${TrendCell} tr=${r.tr} unit=${unit} />` },
-          ]} empty="Ningún conductor muestra una tendencia de aumento clara." />
+            { key: "avg", label: "Período", align: "num", value: r => r.score, fmt: r => html`<${ScoreCell} v=${r.score} cls=${r.scoreCls} />`,
+              help: "Puntaje del conductor en todo el período cargado (el mismo que muestra su ficha)." },
+            { key: "last", label: (unit === "semana" ? "Última " : "Último ") + unit, align: "num", value: r => lastValue(r), fmt: r => html`<${ScoreCell} v=${lastValue(r)} cls=${(lastPt(r) || {}).scoreCls} />`,
+              help: "Puntaje real del conductor en " + (unit === "semana" ? "la última semana completa" : "el último " + unit + " completo") + " con al menos 50 km." },
+            { key: "proj", label: "Proyectado", align: "num", value: r => clamp100(r.tr.at(H)), fmt: r => n1(clamp100(r.tr.at(H))),
+              help: "Puntaje estimado en " + (view.gran === "day" ? "14 días" : view.gran === "week" ? "4 semanas" : "2 meses") + " si sigue la tendencia actual." },
+            { key: "trend", label: "Tendencia", value: r => r.tr.slope, fmt: r => html`<${ScoreTrendCell} tr=${r.tr} unit=${unit} />` },
+          ]} empty="Ningún conductor muestra una baja clara de su puntaje." />
         <//>
-        <${Panel} title=${sub("Vehículos con más infracciones por km")} hint="Índice de riesgo de cada vehículo con al menos 100 km en el período. Click para ver el detalle.">
+        <${Panel} title=${sub("Vehículos con peor puntaje")} hint="Puntaje de seguridad (escala Geotab) de cada vehículo con al menos 100 km en el período, con todos sus conductores. Click para ver el detalle.">
           <${DataTable} rowKey=${r => r.id} rows=${vehicles} limit=${10} onRowClick=${r => onVehicle(r.id)}
-            defaultSort=${{ key: "risk", dir: "desc" }} columns=${[
+            defaultSort=${{ key: "score", dir: "asc" }} columns=${[
             { key: "name", label: "Vehículo" },
             { key: "profile", label: "Perfil", fmt: r => GI.profileLabel(view.settings, r.profile) },
             { key: "km", label: "Km", align: "num", fmt: r => n0(r.km) },
             { key: "events", label: filtered ? "Eventos" : "Infracciones", align: "num", fmt: r => n0(r.events) },
-            { key: "risk", label: riskLabel, align: "num", fmt: r => (filtered ? n2(r.risk) : html`<${TargetCell} value=${r.risk} max=${r.riskMax} fmt=${n2} />`) },
+            { key: "score", label: "Puntaje", align: "num", fmt: r => html`<${ScoreCell} v=${r.score} cls=${r.scoreCls} />` },
           ]} />
         <//>
       </div>
@@ -711,7 +733,7 @@
 
   function DriversTab({ view, onDriver }) {
     const [minKm, setMinKm] = useState(view.settings.drivers.min_km_ranking);
-    const [mode, setMode] = useState("risk");
+    const [mode, setMode] = useState("score");
     const [svc, setSvc] = useState("");
     const price = view.model.hasPrice;
     const unknown = view.dRows.find(r => r.unknown);
@@ -728,23 +750,24 @@
         <${Kpi} label="Sin identificar" value=${n0(unknown ? unknown.km : 0)} unit="km" sub=${(unknown ? n0(unknown.events) : 0) + " infracciones sin conductor"} />
       </div>
       ${GI.MatrixPanel ? html`<${GI.MatrixPanel} view=${view} onDriver=${onDriver} />` : null}
-      <${Panel} title=${mode === "risk" ? "Conductores con más infracciones por km" : mode === "drivingH" ? "Conductores con más horas de manejo" : mode === "km" ? "Conductores con más km" : "Conductores con más ralentí"}
-        hint=${"Solo conductores con al menos " + minKm + " km, para que pocos km no distorsionen el índice. Filtrá por servicio para comparar corta con corta y larga con larga."}
+      <${Panel} title=${mode === "score" ? "Conductores con peor puntaje" : mode === "drivingH" ? "Conductores con más horas de manejo" : mode === "km" ? "Conductores con más km" : "Conductores con más ralentí"}
+        hint=${"Solo conductores con al menos " + minKm + " km. Puntaje de seguridad en escala Geotab (0 = peor, 100 = mejor). Filtrá por servicio para comparar corta con corta y larga con larga."}
         actions=${html`
-          <${Segmented} value=${mode} onChange=${setMode} options=${[{ value: "risk", label: "Más riesgosos" }, { value: "drivingH", label: "Más horas de manejo" }, { value: "km", label: "Más km" }, { value: "idleH", label: "Más ralentí" }]} />
+          <${Segmented} value=${mode} onChange=${setMode} options=${[{ value: "score", label: "Peor puntaje" }, { value: "drivingH", label: "Más horas de manejo" }, { value: "km", label: "Más km" }, { value: "idleH", label: "Más ralentí" }]} />
           <select value=${svc} onChange=${e => setSvc(e.target.value)} aria-label="Servicio">
             <option value="">Todo servicio</option><option value="corta">Corta distancia</option><option value="larga">Larga distancia</option>
           </select>
           <label className="inline">Km mínimos <input type="number" className="num-in" value=${minKm} onChange=${e => setMinKm(+e.target.value || 0)} /></label>
           ${GI.DriversDownload ? html`<${GI.DriversDownload} view=${view} />` : null}`}>
-        <${DataTable} rowKey=${r => r.id} rows=${rows} limit=${20} onRowClick=${r => onDriver(r.id)}
-          defaultSort=${{ key: mode, dir: "desc" }} columns=${[
+        <${DataTable} key=${mode} rowKey=${r => r.id} rows=${rows} limit=${20} onRowClick=${r => onDriver(r.id)}
+          defaultSort=${{ key: mode, dir: mode === "score" ? "asc" : "desc" }} columns=${[
           { key: "name", label: "Conductor" },
+          { key: "lob", label: "Línea", value: r => (lobOf(view, r.id) || {}).lob || "", fmt: r => (lobOf(view, r.id) || {}).lob || html`<span className="muted">–</span>` },
           { key: "stype", label: "Servicio", fmt: r => GI.stypeLabel(r.stype) },
           { key: "km", label: "Km", align: "num", fmt: r => n0(r.km) },
           { key: "drivingH", label: "Horas de manejo", align: "num", fmt: r => n0(r.drivingH) + " h", title: "Tiempo con el vehículo en movimiento (sin ralentí)" },
           { key: "speed", label: "Vel. media", align: "num", value: r => (r.drivingH > 0 ? r.km / r.drivingH : null), fmt: r => (r.drivingH > 0 ? n0(r.km / r.drivingH) + " km/h" : "–") },
-          { key: "risk", label: "Riesgo", align: "num", fmt: r => n2(r.risk), title: "Puntos cada 100 km" },
+          { key: "score", label: "Puntaje", align: "num", fmt: r => html`<${ScoreCell} v=${r.score} cls=${r.scoreCls} />`, title: "0 = peor, 100 = mejor" },
           { key: "events", label: "Infracciones", align: "num" },
           { key: "per10h", label: "Cada 10 h", align: "num", value: r => (r.drivingH > 0 ? (r.events / r.drivingH) * 10 : null), fmt: r => (r.drivingH > 0 ? n2((r.events / r.drivingH) * 10) : "–"), title: "Infracciones cada 10 horas de manejo" },
           { key: "top", label: "Más frecuente", value: r => topCat(r.evByCat, view.settings), fmt: r => topCat(r.evByCat, view.settings) },
@@ -1190,6 +1213,32 @@
     return { type: "bar", data: { labels: s.map(x => x.label), datasets: [{ label, data: s.map(x => GI.round(x[key] || 0, 0)), backgroundColor: s.map(x => (x.partial ? "#99c9ed" : "#0078d3")), borderRadius: 3 }] },
       options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, title: { display: true, text: unit } } } } };
   }
+  // Puntaje por período (0–100) con las bandas de clasificación de fondo.
+  function scoreLine(ss) {
+    const th = (GI._gsTh || GI.GS_TH_DEFAULT || { bajo: 95, leve: 85, medio: 60 });
+    const vals = ss.map(x => (x.km >= 30 && x.score != null ? GI.round(x.score, 1) : null)).filter(v => v != null);
+    const min = Math.max(0, Math.floor(Math.min(th.medio - 5, ...vals) / 5) * 5);
+    return { type: "line", data: { labels: ss.map(x => x.label), datasets: [{ label: "Puntaje", data: ss.map(x => (x.km >= 30 && x.score != null ? GI.round(x.score, 1) : null)),
+      borderColor: "#0078d3", backgroundColor: "#0078d3", tension: 0.3, spanGaps: true, pointRadius: 3 }] },
+      options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => "Puntaje " + GI.fmtNum(c.parsed.y, 1) } } }, scales: { y: { min, max: 100, title: { display: true, text: "puntaje (100 = mejor)" } } } },
+      plugins: [{ id: "gsBands", beforeDatasetsDraw(ch) { const y = ch.scales.y, a = ch.chartArea, ctx = ch.ctx; if (!y || !a) return; ctx.save();
+        [[100, th.bajo, "#d8ecc655"], [th.bajo, th.leve, "#fbefb355"], [th.leve, th.medio, "#fbd2b855"], [th.medio, 0, "#f6b8b855"]].forEach(([hi, lo, col]) => {
+          const y1 = y.getPixelForValue(Math.min(hi, 100)), y2 = y.getPixelForValue(Math.max(lo, y.min)); if (y2 > y1) { ctx.fillStyle = col; ctx.fillRect(a.left, y1, a.right - a.left, y2 - y1); } });
+        ctx.restore(); } }] };
+  }
+  // Desglose del puntaje por ítem (regla o grupo de reglas, con su peso).
+  function ScoreBreakdown({ items }) {
+    const cfg = GI._gsCfg;
+    if (!items || !cfg) return html`<p className="muted small">Sin datos suficientes.</p>`;
+    const rows = cfg.items.map(it => ({ key: it.key, label: it.label, w: it.weight, ...(items[it.key] || {}) }));
+    return html`<${DataTable} rows=${rows} rowKey=${x => x.key} defaultSort=${{ key: "w", dir: "desc" }} columns=${[
+      { key: "label", label: "Regla" },
+      { key: "w", label: "Peso", align: "num", fmt: x => n0(x.w) + "%" },
+      { key: "n", label: "Eventos", align: "num", fmt: x => n0(x.n || 0) },
+      { key: "s", label: "Puntaje", align: "num", fmt: x => html`<${ScoreCell} v=${x.s} cls=${GI.gsClassOf(x.s, cfg.th)} />` },
+    ]} />`;
+  }
+
   function smallLine(s, key, label, unit, dec) {
     return { type: "line", data: { labels: s.map(x => x.label), datasets: [{ label, data: s.map(x => (x[key] == null ? null : GI.round(x[key], dec))),
       borderColor: "#0078d3", backgroundColor: "#0078d31f", fill: true, tension: 0.3, spanGaps: true }] },
@@ -1212,6 +1261,7 @@
   function VehicleDetail({ view, id, onClose, onMap }) {
     const r = view.vRows.find(x => x.id === id);
     const s = useMemo(() => GI.series(view.model, new Set([id]), view.gran), [id, view.gran]);
+    const ss = useMemo(() => GI.scoreSeries(view.model, new Set([id]), view.gran), [id, view.gran]);
     const drivers = useMemo(() => {
       const out = [];
       for (const [drv, m] of view.model.drvCells) {
@@ -1233,13 +1283,14 @@
         <${Kpi} label="Consumo" value=${r.fuelMeasured ? n1(r.l100) : "sin dato"} unit=${r.fuelMeasured ? "L/100 km" : null} sub=${"referencia " + n1(r.refL100)} />
         <${Kpi} label="Ralentí" value=${GI.fmtPct(r.idlePct)} sub=${html`<${TargetCell} value=${r.idlePct} max=${r.idleMax} fmt=${v => GI.fmtPct(v)} />`} />
         <${Kpi} label="Litros en ralentí" value=${n0(r.idleL)} unit="L" sub=${r.idleMeasured ? "medido" : "estimado por horas"} />
-        <${Kpi} label="Riesgo" value=${n2(r.risk)} unit="pts/100 km" sub=${html`<${TargetCell} value=${r.risk} max=${r.riskMax} fmt=${n2} />`} />
+        <${Kpi} label="Puntaje de seguridad" value=${html`<${ScoreCell} v=${r.score} cls=${r.scoreCls} big />`} sub=${r.scoreCls ? GI.GS_CLASS[r.scoreCls].label : "sin km"} hint="Escala Geotab: 0 = peor, 100 = mejor (Configuración → Puntaje)." />
       </div>
       <div className="grid-2">
         <div><h3>Consumo</h3><${ChartView} height=${200} config=${smallLine(s, "l100", "Consumo", "L/100 km", 1)} /></div>
         <div><h3>Ralentí</h3><${ChartView} height=${200} config=${smallLine(s, "idlePct", "Ralentí", "% del tiempo", 1)} /></div>
-        <div><h3>Infracciones cada 100 km</h3><${ChartView} height=${200} config=${smallLine(s, "risk", "Riesgo", "pts/100 km", 2)} /></div>
+        <div><h3>Puntaje por ${GRAN_WORD[view.gran]}</h3><${ChartView} height=${200} config=${scoreLine(ss)} /></div>
         <div><h3>Por categoría</h3><${CatEventsTable} view=${view} rows=${evRows} filter=${{ deviceIds: [id] }} /></div>
+        <div><h3>Cómo se forma el puntaje</h3><${ScoreBreakdown} items=${r.scoreItems} /></div>
       </div>
       <h3>Quién lo manejó</h3>
       <${DataTable} rows=${drivers} rowKey=${x => x.name} defaultSort=${{ key: "km", dir: "desc" }} columns=${[
@@ -1294,6 +1345,7 @@
       }
       return [...buckets.values()].map(b => ({ ...b, risk: b.km > 0 ? (b.w / b.km) * 100 : null, idlePct: b.dh + b.ih > 0 ? (b.ih / (b.dh + b.ih)) * 100 : null }));
     }, [id, view]);
+    const ss = useMemo(() => GI.scoreSeries(view.model, view.ids, view.gran, view.model.drvCells.get(id) || new Map()), [id, view]);
     const vehicles = useMemo(() => {
       const m = view.model.drvCells.get(id) || new Map();
       const out = new Map();
@@ -1318,9 +1370,9 @@
       <div className="readouts compact">
         <${Kpi} label="Km" value=${n0(r.km)} />
         <${Kpi} label="Horas de manejo" value=${n0(r.drivingH)} unit="h" sub=${r.drivingH > 0 ? n0(r.km / r.drivingH) + " km/h de velocidad media" : null} />
-        <${Kpi} label="Riesgo del período" value=${n2(r.risk)} unit="pts/100 km"
-          sub=${lastFull ? html`<span>${lastFull.label}: <b>${n2(lastFull.risk)}</b></span>` : null}
-          hint="Índice de riesgo promedio de todo el período cargado (infracciones ponderadas ÷ km × 100). Abajo, el valor real del último período completo." />
+        <${Kpi} label="Puntaje del período" value=${html`<${ScoreCell} v=${r.score} cls=${r.scoreCls} big />`}
+          sub=${(() => { const lf = [...ss].reverse().find(b => !b.partial && b.km >= 50); return html`<span>${r.scoreCls ? GI.GS_CLASS[r.scoreCls].label : ""}${lf && lf.score != null ? html` · ${lf.label}: <b>${n1(lf.score)}</b>` : ""}</span>`; })()}
+          hint="Puntaje de seguridad en escala Geotab (0 = peor, 100 = mejor) de todo el período cargado. Abajo, su clasificación y el valor del último período completo." />
         <${Kpi} label="Infracciones" value=${n0(r.events)} />
         ${safety
           ? html`<${Kpi} label=${"Km por " + GRAN_WORD[view.gran]} value=${n0(kmAvg)} sub=${html`<span>promedio ${{ day: "de los días", week: "de las semanas", month: "de los meses" }[view.gran]} con manejo</span>`} />
@@ -1329,7 +1381,7 @@
             <${Kpi} label="Litros en ralentí" value=${n0(r.idleL)} unit="L" />`}
       </div>
       <div className="grid-2">
-        <div><h3>Infracciones cada 100 km</h3><${ChartView} height=${200} config=${withMarks(smallLine(s, "risk", "Riesgo", "pts/100 km", 2))} /></div>
+        <div><h3>Puntaje por ${GRAN_WORD[view.gran]}</h3><${ChartView} height=${200} config=${withMarks(scoreLine(ss))} /></div>
         ${safety
           ? html`<div><h3>Km y horas de manejo</h3><${ChartView} height=${200} config=${withMarks((() => { const c = smallBars(s, "km", "Km", "km");
               c.data.datasets.push({ type: "line", label: "Horas de manejo", data: s.map(x => GI.round(x.dh || 0, 1)), yAxisID: "yH", borderColor: "#00aa00", backgroundColor: "#00aa00", borderDash: [3, 3], pointRadius: 2, tension: 0.3 });
@@ -1337,6 +1389,7 @@
               return c; })())} /></div>`
           : html`<div><h3>Ralentí</h3><${ChartView} height=${200} config=${smallLine(s, "idlePct", "Ralentí", "% del tiempo", 1)} /></div>`}
         <div><h3>Por categoría</h3><${CatEventsTable} view=${view} rows=${evRows} filter=${id === "_unknown" ? { deviceIds: [...view.ids] } : { driverIds: [id] }} /></div>
+        <div><h3>Cómo se forma el puntaje</h3><${ScoreBreakdown} items=${r.scoreItems} /></div>
         <div><h3>Vehículos que manejó</h3><${DataTable} rows=${vehicles} rowKey=${x => x.name} defaultSort=${{ key: "km", dir: "desc" }} columns=${[
           { key: "name", label: "Vehículo" }, { key: "km", label: "Km", align: "num", fmt: x => n0(x.km) }, { key: "n", label: "Infracciones", align: "num" }]} /></div>
       </div>
@@ -1344,5 +1397,5 @@
     <//>`;
   }
 
-  Object.assign(GI, { MapTab, SummaryTab, FuelTab, SafetyTab, DriversTab, RoutesTab, VehicleDetail, DriverDetail, TrendChart, METRICS, TargetCell });
+  Object.assign(GI, { MapTab, SummaryTab, FuelTab, SafetyTab, DriversTab, RoutesTab, VehicleDetail, DriverDetail, TrendChart, METRICS, TargetCell, ScoreCell, ScoreTrendCell, ScoreBreakdown });
 })(window.GI);

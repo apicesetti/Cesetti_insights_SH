@@ -33,6 +33,23 @@
   // ---------- Matriz de exposición y conducta ----------
   // rows: conductores con km y riesgo (pts/100 km). Las medianas de la flota parten en cuatro cuadrantes.
   function matrix(rows) {
+    // Versión Shell: la conducta es el puntaje (0–100, mejor arriba). Mala conducta = puntaje por debajo
+    // del promedio de la flota (promedio simple de los conductores, como el informe de Geotab).
+    if (rows.some(r => r.score != null)) {
+      const pts = rows.filter(r => r.km > 0 && r.score != null);
+      if (pts.length < 4) return null;
+      const mKm = median(pts.map(r => r.km));
+      const mScore = pts.reduce((s, r) => s + r.score, 0) / pts.length;
+      const q = r => (r.km >= mKm ? (r.score < mScore ? "prioridad" : "reconocer") : (r.score < mScore ? "corregir" : "bajo"));
+      const out = { byScore: true, mKm, mScore, pts: pts.map(r => ({ ...r, q: q(r) })), groups: { prioridad: [], corregir: [], reconocer: [], bajo: [] } };
+      for (const p of out.pts) out.groups[p.q].push(p);
+      const kmAll = pts.reduce((s, r) => s + r.km, 0), lost = r => (100 - r.score) * r.km;
+      const lostAll = pts.reduce((s, r) => s + lost(r), 0), P = out.groups.prioridad;
+      out.prioKmShare = kmAll ? (P.reduce((s, r) => s + r.km, 0) / kmAll) * 100 : null;
+      out.prioRiskShare = lostAll ? (P.reduce((s, r) => s + lost(r), 0) / lostAll) * 100 : null;
+      for (const k in out.groups) out.groups[k].sort((a, b) => a.score - b.score);
+      return out;
+    }
     const pts = rows.filter(r => r.km > 0 && r.risk != null);
     if (pts.length < 4) return null;
     // Exposición: mediana de km. Conducta: promedio de la flota (puntos totales / km totales); la
