@@ -5,8 +5,8 @@
 //   3. Telemática en el año: km (con máximo y mínimo), eventos por tipo y eventos cada 1.000 km
 //   4. Puntaje de seguridad de los conductores del mes (escala Geotab; los 20 con más ocurrencias)
 //   5. Eventos importantes del mes (excesos graves, colisiones, fatiga detectada por GO Focus)
-//   6. Análisis por tipo de evento (una página por regla elegida): por mes, por línea de negocio,
-//      conductores con más eventos y mapa de calor del año
+//   6. Análisis de cada regla de "Eventos importantes del mes": por mes, por línea de negocio y
+//      conductores con más eventos en el mes, y mapa de calor del año
 //   7. Cámaras en el año
 //   8. Checklist (inspecciones DVIR) en el año
 //   9. Comentarios y metodología
@@ -126,7 +126,7 @@
 
   // ---------- datos ----------
   // models: { all, tel, vid } armados con los mismos viajes y excepciones; ids y driverOk: filtros del add-in.
-  function computeData(models, ids, driverOk, focus, cats, analysis) {
+  function computeData(models, ids, driverOk, focus, cats) {
     const A = models.all, months = [];
     for (let mk = focus.slice(0, 4) + "-01"; mk <= focus; mk = mkAdd(mk, 1)) months.push(mk);
     const today = GI.dayKey(Date.now());
@@ -186,11 +186,10 @@
 
     // Análisis por ítem del puntaje (reglas elegidas)
     const ytdDays = new Set(A.dayKeys.filter(dk => dk >= months[0] && dk.slice(0, 7) <= focus));
-    const an = (analysis || []).map(key => {
-      const it = cfg.items.find(x => x.key === key);
-      if (!it) return null;
-      const rs = new Set(it.rules || []);
-      const evs = [...A.events, ...(A.gsEvents || [])].filter(e => rs.has(e.rule) && ytdDays.has(e.dk) && ids.has(e.d) && (!driverOk || !e.drv || driverOk(e.drv)));
+    // Análisis por tipo de evento: una página por cada regla de "Eventos importantes del mes"
+    const an = imp.map(x => {
+      const key = x.rule;
+      const evs = A.events.filter(e => e.rule === key && e.w > 0 && ytdDays.has(e.dk) && ids.has(e.d) && (!driverOk || !e.drv || driverOk(e.drv)));
       const byM = months.map(mk => evs.filter(e => e.dk.startsWith(mk)).length);
       const byLob = new Map(), byDrv = new Map();
       for (const e of evs) {
@@ -199,7 +198,7 @@
         byLob.set(l, (byLob.get(l) || 0) + 1);
         const d = e.drv || "_unknown"; byDrv.set(d, (byDrv.get(d) || 0) + 1);
       }
-      return { key, label: it.label, n: evs.length, byM, byLob: [...byLob.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10),
+      return { key, label: null, cat: x.cat, n: evs.length, byM, byLob: [...byLob.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10),
         byDrv: [...byDrv.entries()].filter(([d]) => d !== "_unknown").sort((a, b) => b[1] - a[1]).slice(0, 10), evs: evs.sort((a, b) => b.t - a.t) };
     }).filter(Boolean);
 
@@ -390,7 +389,7 @@ ${x.top.slice(0, NR).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(dname(r.drv))
     D.an.forEach((a, ai) => {
       const kmY = GI.sum(M, x => x.km), pts = a.evs.map(e => o.locs.get(e.i)).filter(Boolean);
       maps.push({ id: "hm" + ai, pts });
-      page(t.anTitle + " " + a.label, ytdL, `
+      page(t.anTitle + " " + ruleName(a.key), ytdL + " · " + catName(L, a.cat), `
 <div class="ks k4">${kpi(t.ytdEvents, nf(a.n))}${kpi(t.ytdKm, nf(kmY))}${kpi(t.rate1000, nf(kmY > 0 ? (a.n / kmY) * 1000 : null, 2))}${kpi((L === "en" ? "Events in " : "Eventos en ") + mkLabel(L, D.focus), nf(a.byM[a.byM.length - 1]))}</div>
 <div class="two an">
   <div><h3>${esc(t.byMonth)}</h3>${svgMonthBars(L, D.months, a.byM, "#0078d3")}
@@ -560,9 +559,6 @@ ${pages.map((p, i) => `<div class="page">${head(p.title, p.sub)}${p.body}${foot(
     const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } return ""; };
     const [client, setClient] = useState(() => store("gi.report.client"));
     const [comments, setComments] = useState(() => store("gi.report.comments|" + db + "|" + defaultFocus(view)));
-    const cfg = GI._gsCfg || GI.gscoreConfig(view.settings, view.model.cat.rules);
-    const countItems = cfg.items.filter(it => it.method === "count" && (it.rules || []).length);
-    const [an, setAn] = useState(() => { const s = store("gi.report.analysis"); const ok = s ? s.split(",").filter(k => cfg.items.some(i => i.key === k)) : []; return ok.length ? ok : [...countItems].sort((a, b) => b.weight - a.weight).slice(0, 2).map(i => i.key); });
     const [busy, setBusy] = useState(null), [step, setStep] = useState(""), [err, setErr] = useState(null);
     const L = lang;
     const changeFocus = mk => { setFocus(mk); setComments(store("gi.report.comments|" + db + "|" + mk)); };
@@ -571,7 +567,7 @@ ${pages.map((p, i) => `<div class="page">${head(p.title, p.sub)}${p.body}${foot(
       const w = window.open("", "_blank");
       if (!w) { setErr("El navegador bloqueó la ventana del informe: permití las ventanas emergentes para este sitio."); return; }
       w.document.write("<p style='font:14px sans-serif;padding:20px'>" + (L === "en" ? "Preparing the report…" : "Preparando el informe…") + "</p>");
-      store("gi.report.client", client); store("gi.report.comments|" + db + "|" + focus, comments); store("gi.report.analysis", an.join(","));
+      store("gi.report.client", client); store("gi.report.comments|" + db + "|" + focus, comments);
       try {
         const c = ctx();
         if (!c.api) throw new Error("sin conexión con MyGeotab");
@@ -605,7 +601,7 @@ ${pages.map((p, i) => `<div class="page">${head(p.title, p.sub)}${p.body}${foot(
         const idsR = view.devFilter ? GI.filterDevices(models.all, view.devFilter) : new Set([...view.ids, ...cat2.devices.filter(d => d.archived).map(d => d.id)]);
         const riskKeys = (GI.CATEGORIES || []).filter(x => x.kind === "riesgo").map(x => x.key);
         const sel = cats && cats.length && riskKeys.some(k => !cats.includes(k) && view.series.some(s => (s.evByCat[k] || 0) > 0)) ? new Set(cats) : null;
-        const D = computeData(models, idsR, view.driverOk, focus, sel, an);
+        const D = computeData(models, idsR, view.driverOk, focus, sel);
         // Ubicación de los eventos importantes y de los del mapa de calor (hasta 600 por análisis)
         setStep("Ubicando los eventos en el mapa"); setBusy(0.75);
         const want = D.an.flatMap(a => a.evs.slice(0, 600));
@@ -630,17 +626,14 @@ ${pages.map((p, i) => `<div class="page">${head(p.title, p.sub)}${p.body}${foot(
         setErr("No se pudo armar el informe: " + ((e && e.message) || e));
       }
     }
-    const toggle = k => setAn(a => (a.includes(k) ? a.filter(x => x !== k) : [...a, k]));
     return html`<${GI.Modal} title="Informe mensual de seguridad" onClose=${onClose}>
-      <p className="small muted">Resumen del mes elegido, puntaje de los conductores, eventos importantes y el acumulado del año (enero al mes elegido): telemática, cámaras, análisis por tipo de evento con mapa de calor y checklist. Se abre en otra ventana lista para "Guardar como PDF" en horizontal.</p>
+      <p className="small muted">Resumen del mes elegido, puntaje de los conductores, eventos importantes y el acumulado del año (enero al mes elegido): telemática, cámaras, análisis de cada uno de los eventos importantes (con mapa de calor) y checklist. Solo con las infracciones elegidas en "Evolución de las infracciones". Se abre en otra ventana lista para "Guardar como PDF" en horizontal.</p>
       <div className="form two-col">
         <label>Mes<select value=${focus} onChange=${e => changeFocus(e.target.value)}>${monthOptions().map(mk => html`<option key=${mk} value=${mk}>${mkLabel("es", mk)}</option>`)}</select></label>
         <label>Idioma<select value=${lang} onChange=${e => setLang(e.target.value)}><option value="es">Español</option><option value="en">English</option></select></label>
         <label>Preparado para (opcional)<input value=${client} placeholder="Ej.: nombre de la operadora" onInput=${e => setClient(e.target.value)} /></label>
         <label className="inline" style=${{ alignSelf: "end" }}><input type="checkbox" checked=${codes} onChange=${e => setCodes(e.target.checked)} /> Conductores con código en lugar del nombre</label>
       </div>
-      <div className="field"><span>Análisis por tipo de evento (una página cada uno, con mapa de calor)</span>
-        <div className="chips">${cfg.items.filter(it => (it.rules || []).length).map(it => html`<label key=${it.key} className="inline"><input type="checkbox" checked=${an.includes(it.key)} onChange=${() => toggle(it.key)} /> ${it.label}</label>`)}</div></div>
       <label className="field"><span>Comentarios del mes (se guardan para este mes en este navegador)</span>
         <textarea rows="4" value=${comments} placeholder="Ej.: Los eventos bajaron respecto del mes anterior. Las desviaciones de checklist se resolvieron." onInput=${e => setComments(e.target.value)}></textarea></label>
       <p className="small muted">Año: enero a ${mkLabel("es", focus)}. Infracciones: ${cats && cats.length ? cats.map(k => GI.catLabel(k)).join(", ") : "todas"} (las elegidas en "Evolución de las infracciones").</p>
