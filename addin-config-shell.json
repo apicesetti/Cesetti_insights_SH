@@ -2,7 +2,7 @@
     "id": "aBetaGeotabInsightsV3Cesetti",
     "name": "Insights by Cesetti - Shell",
     "supportEmail": "mt@cesetti.com.ar",
-    "version": "3.39.0-sh",
+    "version": "3.40.0-sh",
     "enableViewSecurityId": true,
     "items": [
         {

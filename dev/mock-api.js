@@ -317,6 +317,9 @@
           break;
         }
         case "ZoneType": out = zoneTypes; break;
+        case "DVIRLog": { // un checklist por viaje largo de algunos días (solo para el informe)
+          out = trips.filter(t => inRange(t.start, s) && t.distance > 120 && (+t.start.slice(8, 10)) % 4 === 0).map((t, i) => ({ id: "dv" + i, device: t.device, driver: t.driver, dateTime: t.start }));
+          break; }
         // Como el servidor real: Trip ignora deviceSearch.groups; solo filtra por id.
         case "Trip": out = trips.filter(t => inRange(t.start, s) && (!s.deviceSearch || !s.deviceSearch.id || t.device.id === s.deviceSearch.id)); break;
         case "ExceptionEvent": out = exceptions.filter(e => inRange(e.activeFrom, s) && inGroups(e.device, s) && (!s.ruleSearch || e.rule.id === s.ruleSearch.id)); break;
