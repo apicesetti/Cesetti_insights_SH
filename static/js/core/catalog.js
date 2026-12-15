@@ -97,6 +97,32 @@
   const NOISE_RULE = /^dummy rule|\[test\]|\(test\)|\btest\b|\.test\b|^test[._ ]|#deprecated|application exception|adjustment required|late arrival|engine abuse/i;
   const NOISE_STOCK_IDS = new Set(["RuleApplicationExceptionId", "RuleRoadCameraAdjustmentRequiredId"]);
 
+  // Fuente de cada regla para Seguridad (Telemática / Video). Exclusivo de Shell.
+  // Video: reglas de cámara de GO Focus (stock) y Surfsight (SRF_). El resto, telemática (GO).
+  // En Configuración → Reglas se puede corregir a mano (settings.rule_source[id] = "tel" | "vid").
+  const VIDEO_STOCK_IDS = new Set(["RuleDriverFatigueId", "RuleDriverYawningId", "RuleDriverEyeRubbingId", "RulePhoneUsageId",
+    "RuleSmokingId", "RuleDrinkingOrEatingId", "RuleDistractionId", "RuleCameraDetectedDriverSeatbeltId", "RuleFollowingDistanceId",
+    "RuleNearCollisionWarningId", "RuleDoubleSolidLineViolationId", "RuleRedSignalTrafficLightViolationId", "RuleDefensiveDrivingId",
+    "RuleCameraTamperingId", "RuleCameraLensObstructionId", "RuleRoadCameraAdjustmentRequiredId", "RuleDeviceButtonPressedId"]);
+  const VIDEO_NAME = /^SRF[_ ]|surfsight|go ?focus|c[aá]mara|camera/i;
+  function ruleSourceAuto(rule) {
+    if (!rule) return "tel";
+    return VIDEO_STOCK_IDS.has(rule.id) || VIDEO_NAME.test(rule.name || "") ? "vid" : "tel";
+  }
+  function ruleSource(rule, settings) {
+    const o = settings && settings.rule_source && rule && settings.rule_source[rule.id];
+    return o === "vid" || o === "tel" ? o : ruleSourceAuto(rule);
+  }
+  // Mapeo de reglas reducido a una fuente: las categorías de riesgo solo con las reglas de esa fuente.
+  function mappingForSource(settings, rules, src) {
+    const map = settings.rule_mapping || {}, out = {};
+    const byId = new Map((rules || []).map(r => [r.id, r]));
+    const risk = new Set(GI.CATEGORIES.filter(c => c.kind === "riesgo").map(c => c.key));
+    for (const id in map) if (!risk.has(map[id]) || ruleSource(byId.get(id) || { id, name: "" }, settings) === src) out[id] = map[id];
+    return out;
+  }
+  const SOURCE_LABEL = { all: "Todo", tel: "Telemática", vid: "Video" };
+
   function suggestCategory(rule) {
     const ok = k => (k && CATEGORY_BY_KEY[k] ? k : null);
     if (STOCK_RULES[rule.id]) return ok(STOCK_RULES[rule.id]);
@@ -194,6 +220,7 @@
       categories: DEFAULT_CATEGORIES.map(c => ({ key: c.key, label: c.label, kind: c.kind })),
       category_weights: Object.fromEntries(DEFAULT_CATEGORIES.map(c => [c.key, c.weight])),
       rule_targets: {},
+      rule_source: {},
       scope_group_ids: [],
       excluded_group_ids: excluded,
       vehicle_types: vehicleTypes,
@@ -220,6 +247,7 @@
   }
 
   Object.assign(GI, {
+    ruleSource, ruleSourceAuto, mappingForSource, SOURCE_LABEL,
     CATEGORIES, CATEGORY_BY_KEY, CHART_SLOTS, OTHER_COLOR, SERIES_COLORS, DEFAULT_CATEGORIES, applyCategories, STOCK_RULES, SERVICE_TYPES,
     suggestCategory, isNoiseRule, riskRuleIds, loadRuleIds, defaultFuelTypes, FUEL_SYSTEM_GROUPS, defaultSettings, defaultProfileTargets, profileKey,
   });

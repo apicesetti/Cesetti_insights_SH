@@ -821,3 +821,4 @@ tr.ft-row-ident td { background: #fffaeb; }
 .ft-h { font-size: 14px; font-weight: 500; color: var(--accent); margin: 12px 0 4px; }
 .ft-alert-why { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 4px 0 8px; }
 .cfg-rule-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }

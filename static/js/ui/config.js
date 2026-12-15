@@ -140,14 +140,16 @@
         }}>Completar ${pending.length} con la sugerencia</button>` : null}
       </div>
       <div className="table-wrap"><table className="tbl">
-        <thead><tr><th>Regla</th><th>Tipo</th>${counts ? html`<th className="num">Eventos 30 d</th>` : null}<th>Categoría</th>
+        <thead><tr><th>Regla</th><th title="Separa los eventos en Seguridad: Telemática (GO) o Video (cámaras). Se detecta sola; corregila si hace falta.">Fuente</th>${counts ? html`<th className="num">Eventos 30 d</th>` : null}<th>Categoría</th>
           <th className="num" title="Máximo de eventos cada 100 km. Se usa en Seguridad → Pronóstico.">Objetivo /100 km</th></tr></thead>
         <tbody>${list.map(r => {
           const sug = sugOf(r);
           const cur = mapping[r.id] || "";
           return html`<tr key=${r.id} className=${cur ? "" : "muted-row"}>
             <td>${r.name}${GI.isNoiseRule(r) ? html` <span className="tag">prueba</span>` : null}</td>
-            <td className="muted">${r.baseType === "Stock" ? "Stock" : r.name.startsWith("SRF_") ? "Cámara" : "Custom"}</td>
+            <td>${(() => { const o = (draft.rule_source || {})[r.id] || ""; const auto = GI.ruleSourceAuto(r);
+              return html`<select disabled=${ro} value=${o} onChange=${e => { const t = { ...(draft.rule_source || {}) }; if (e.target.value) t[r.id] = e.target.value; else delete t[r.id]; set(["rule_source"], t); }}>
+                <option value="">${auto === "vid" ? "Video" : "Telemática"} (auto)</option><option value="tel">Telemática</option><option value="vid">Video</option></select>`; })()}</td>
             ${counts ? html`<td className="num">${GI.fmtNum(counts[r.id] || 0)}</td>` : null}
             <td><select disabled=${ro} value=${cur} onChange=${e => setRule(r.id, e.target.value)}>
               <option value="">— No incluir —</option>

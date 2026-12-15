@@ -341,7 +341,7 @@
 
   // ======================= SEGURIDAD =======================
   // Evolución de eventos: selector de categorías + 3 vistas.
-  function EventsEvolution({ view, riskCats, onDriver, sel: selP, setSel: setSelP }) {
+  function EventsEvolution({ view, riskCats, onDriver, sel: selP, setSel: setSelP, onMap, src }) {
     const allKeys = riskCats.map(c => c.key);
     const [selL, setSelL] = useState(allKeys);
     // la selección la puede manejar la pestaña (para filtrar el resto de los cuadros)
@@ -369,8 +369,8 @@
     const slotCats = GI.CHART_SLOTS.map(k => active.find(c => c.key === k)).filter(Boolean);
     const otherCats = active.filter(c => !GI.CHART_SLOTS.includes(c.key));
     const stacks = [
-      ...slotCats.map(c => ({ label: c.label, color: c.color, get: s => s.evByCat[c.key] || 0 })),
-      ...(otherCats.length ? [{ label: otherCats.length === 1 ? otherCats[0].label : "Otras (" + otherCats.length + ")", color: GI.OTHER_COLOR, get: s => GI.sum(otherCats, c => s.evByCat[c.key] || 0) }] : []),
+      ...slotCats.map(c => ({ label: c.label, color: c.color, cats: [c.key], get: s => s.evByCat[c.key] || 0 })),
+      ...(otherCats.length ? [{ label: otherCats.length === 1 ? otherCats[0].label : "Otras (" + otherCats.length + ")", color: GI.OTHER_COLOR, cats: otherCats.map(c => c.key), get: s => GI.sum(otherCats, c => s.evByCat[c.key] || 0) }] : []),
     ];
     const marks = { items: GI.milestoneMarks(view.milestones, S, view.gran) };
     const tipOne = { mode: "nearest", intersect: true };
@@ -403,6 +403,24 @@
           scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "eventos" } } } } };
     }
 
+    // Click en una barra → Mapa de calor con esa categoría (y las reglas de la fuente elegida) en ese período.
+    if (onMap && mode !== "index") {
+      config.options.onClick = (evt, els) => {
+        const el = (els || []).find(x => stacks[x.datasetIndex]);
+        if (!el) return;
+        const st = stacks[el.datasetIndex], b = S[el.index];
+        if (!st || !b) return;
+        const days = view.model.dayKeys.filter(dk => GI.bucketKey(dk, view.gran) === b.key);
+        if (!days.length) return;
+        const map = view.settings.rule_mapping || {};
+        const rules = Object.keys(map).filter(id => st.cats.includes(map[id]));
+        onMap({ cat: st.cats.length === 1 ? st.cats[0] : "", cats: st.cats, rules, layer: "heat",
+          days: [days[0], days[days.length - 1]], daysLabel: b.label.replace(" *", ""), what: st.label + (src && src !== "all" ? " · " + GI.SOURCE_LABEL[src] : "") });
+      };
+      config.options.onHover = (evt, els) => { const t = evt.native && evt.native.target; if (t) t.style.cursor = (els || []).some(x => stacks[x.datasetIndex]) ? "pointer" : "default"; };
+      const tt = config.options.plugins.tooltip || (config.options.plugins.tooltip = {});
+      tt.callbacks = Object.assign({}, tt.callbacks, { footer: items => ((items || []).some(x => stacks[x.datasetIndex]) ? "Click para verlo en el mapa de calor" : "") });
+    }
     // Exposición como línea de referencia (eje derecho), a pedido: km, horas de manejo o ambas.
     if ((expo === "km" || expo === "both") && mode !== "index") {
       config.data.datasets.push({ type: "line", label: "Km recorridos", data: S.map(s => (s.partial ? null : GI.round(s.km, 0))), yAxisID: "yKm",
@@ -568,7 +586,16 @@
     <//>`;
   }
 
-  function SafetyTab({ view, onVehicle, onDriver }) {
+  // Selector de fuente (exclusivo de Shell): Todo / Telemática (GO) / Video (cámaras).
+  function SourceBar({ src, onSrc, busy }) {
+    if (!onSrc) return null;
+    return html`<div className="srcbar"><span className="small muted">Eventos de:</span>
+      <${Segmented} value=${src} onChange=${onSrc} options=${[{ value: "all", label: "Todo" }, { value: "tel", label: "Telemática" }, { value: "vid", label: "Video" }]} />
+      <span className="small muted">${busy ? "Calculando…" : src === "tel" ? "Reglas del GO: velocidad, frenadas, aceleraciones, giros, cinturón…" : src === "vid" ? "Reglas de cámaras GO Focus y Surfsight" : ""}</span></div>`;
+  }
+
+  function SafetyTab({ view, onVehicle, onDriver, src, onSrc, srcBusy, onMap }) {
+    const srcBar = html`<${SourceBar} src=${src || "all"} onSrc=${onSrc} busy=${srcBusy} />`;
     const [catDetail, setCatDetail] = useState(null);
     const slotIdx = k => (GI.CHART_SLOTS.includes(k) ? GI.CHART_SLOTS.indexOf(k) : 99);
     const riskCats = GI.CATEGORIES.filter(c => c.kind === "riesgo" && view.series.some(s => (s.evByCat[c.key] || 0) > 0))
@@ -615,12 +642,14 @@
     }, [view, filtered ? selKeys.join() : ""]);
     const risingDrivers = drivers.filter(d => d.tr && d.tr.slopePct > 15 && d.tr.current > 0);
     const lastValue = r => { const t = driverTrends.get(r.id); const x = t && [...t.ser].reverse().find(p => p.km >= 50); return x ? x.rate : null; };
+    if (src && src !== "all" && !srcBusy && !view.series.some(x => GI.sum(Object.values(x.evByCat || {})) > 0)) return html`<div>${srcBar}<${Info}>No hay eventos de ${src === "vid" ? "video (cámaras)" : "telemática"} en el período y los grupos elegidos. La fuente de cada regla se puede corregir en Configuración → Reglas.<//></div>`;
     if (!GI.riskRuleIds(view.settings.rule_mapping).length) return html`<${Info} tone="warn">Todavía no hay reglas asignadas a categorías de riesgo, así que no hay infracciones para analizar. Un administrador las asigna en Configuración → Reglas y objetivos.<//>`;
     const what = filtered ? (selKeys.length <= 3 ? selKeys.map(k => GI.catLabel(k)).join(", ") : selKeys.length + " categorías") : null;
     const riskLabel = filtered ? "Riesgo (lo elegido)" : "Riesgo";
     const sub = t => (filtered ? t + " · solo " + what : t);
     return html`<div>
-      <${EventsEvolution} view=${view} riskCats=${riskCats} onDriver=${onDriver} sel=${sel} setSel=${setSel} />
+      ${srcBar}
+      <${EventsEvolution} view=${view} riskCats=${riskCats} onDriver=${onDriver} sel=${sel} setSel=${setSel} onMap=${onMap} src=${src} />
       ${filtered ? html`<div className="filterbar sf-filter" role="status"><span>Los cuadros de abajo muestran solo:</span>
         ${selKeys.map(k => html`<span key=${k} className="fchip"><span className="dot" style=${{ background: GI.CHART_SLOTS.includes(k) ? GI.catColor(k) : GI.OTHER_COLOR }}></span>${GI.catLabel(k)}<button aria-label=${"Quitar " + GI.catLabel(k)} onClick=${() => setSel(s => (s.length > 1 ? s.filter(x => x !== k) : allKeys))}>×</button></span>`)}
         <button className="btn link small" onClick=${() => setSel(allKeys)}>Ver todas</button></div>` : null}
@@ -965,6 +994,8 @@
     const [sev, setSev] = useState(new Set(SEV_KEYS));
     const [drv, setDrv] = useState(""), [dev, setDev] = useState(""), [band, setBand] = useState("all");
     const [route, setRoute] = useState(null);
+    // Recorte que llega desde Seguridad (click en una barra): días, reglas y categorías
+    const [sub, setSub] = useState(null);
     const [layer, setLayer] = useState("points");
     const [limit, setLimit] = useState(1000);
     const [locs, setLocs] = useState(null), [progress, setProgress] = useState(null), [err, setErr] = useState(null);
@@ -977,12 +1008,14 @@
       if (preset.deviceId) setDev(preset.deviceId);
       if (preset.route) setRoute(preset.route);
       if (preset.cat != null) setCat(preset.cat);
+      setSub(preset.days ? { days: preset.days, label: preset.daysLabel, rules: preset.rules && preset.rules.length ? new Set(preset.rules) : null, cats: preset.cats || null, what: preset.what } : null);
+      if (preset.layer) setLayer(preset.layer);
       if (onPresetUsed) onPresetUsed();
     }, [preset]);
     const b = (BANDS.find(x => x[0] === band) || [])[2];
     const sevAll = sev.size === 3;
-    const evs = useMemo(() => view.events.filter(e => e.w > 0 && (!cat || e.cat === cat) && (!drv || e.drv === drv) && (!dev || e.d === dev)
-      && (sevAll || (e.sev && sev.has(e.sev))) && inBand(e.t, b) && (!route || (e.j && !e.j.internal && e.j.o + "→" + e.j.dest === route.key))), [view, cat, drv, dev, sev, band, route]);
+    const evs = useMemo(() => view.events.filter(e => e.w > 0 && (!cat || e.cat === cat) && (!sub || ((!sub.days || (e.dk >= sub.days[0] && e.dk <= sub.days[1])) && (!sub.rules || sub.rules.has(e.rule)) && (!sub.cats || sub.cats.includes(e.cat)))) && (!drv || e.drv === drv) && (!dev || e.d === dev)
+      && (sevAll || (e.sev && sev.has(e.sev))) && inBand(e.t, b) && (!route || (e.j && !e.j.internal && e.j.o + "→" + e.j.dest === route.key))), [view, cat, drv, dev, sev, band, route, sub]);
     const sample = useMemo(() => {
       const r = [...evs].sort((x, y) => (SEV_KEYS.indexOf(y.sev) - SEV_KEYS.indexOf(x.sev)) || y.t - x.t);
       return r.slice(0, limit);
@@ -1074,6 +1107,7 @@
     if (dev) chips.push({ k: "dev", label: "Vehículo: " + ((view.model.devById.get(dev) || {}).name || dev), clear: () => setDev("") });
     if (band !== "all") chips.push({ k: "band", label: (BANDS.find(x => x[0] === band) || [])[1], clear: () => setBand("all") });
     if (route) chips.push({ k: "route", label: "Recorrido: " + route.from + " → " + route.to, clear: () => setRoute(null) });
+    if (sub) chips.push({ k: "sub", label: "Desde Seguridad: " + (sub.what ? sub.what + " · " : "") + (sub.label || sub.days.join(" a ")), clear: () => setSub(null) });
     const nDrv = new Set(evs.map(e => e.drv).filter(Boolean)).size, nDev = new Set(evs.map(e => e.d)).size;
     const bySev = SEV_KEYS.map(k => ({ k, n: evs.filter(e => e.sev === k).length }));
     const maxSev = Math.max(1, ...bySev.map(x => x.n));
@@ -1087,7 +1121,7 @@
           ${!period.preset ? html`<option value="range">Del ${period.from} al ${period.to}</option>` : null}</select></label>
         <label className="ctl">Chofer<select value=${drv} onChange=${e => setDrv(e.target.value)}><option value="">Todos</option>${drvOpts.map(o => html`<option key=${o.id} value=${o.id}>${o.name}</option>`)}</select></label>
         <label className="ctl">Vehículo<select value=${dev} onChange=${e => setDev(e.target.value)}><option value="">Todos</option>${devOpts.map(o => html`<option key=${o.id} value=${o.id}>${o.name}</option>`)}</select></label>
-        <label className="ctl">Categoría<select value=${cat} onChange=${e => setCat(e.target.value)}><option value="">Todas las de riesgo</option>${cats.map(c => html`<option key=${c.key} value=${c.key}>${c.label}</option>`)}</select></label>
+        <label className="ctl">Categoría<select value=${cat} onChange=${e => { setCat(e.target.value); setSub(null); }}><option value="">Todas las de riesgo</option>${cats.map(c => html`<option key=${c.key} value=${c.key}>${c.label}</option>`)}</select></label>
         <div className="ctl" role="group" aria-label="Gravedad del exceso de velocidad">Gravedad
           <div className="hm-seg">${SEV_KEYS.map(k => html`<button key=${k} type="button" aria-pressed=${sev.has(k)} className=${sev.has(k) ? "on" : ""} onClick=${() => toggleSev(k)}><span className="hm-dot" style=${{ background: SEV[k].color }}></span>${SEV[k].label}</button>`)}</div></div>
         <label className="ctl">Franja horaria<select value=${band} onChange=${e => setBand(e.target.value)}>${BANDS.map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}</select></label>

@@ -194,12 +194,20 @@
       try { return GI.buildModel(raw, catalogs, settings); }
       catch (e) { console.error("[Geotab Insights] buildModel", e); setTimeout(() => setCalcError(e), 0); return null; }
     }, [raw, catalogs, settings]);
+    // Seguridad: Todo / Telemática / Video. Con una fuente se rearma el modelo solo con las reglas de esa fuente
+    // (así todos los cuadros de Seguridad y el informe quedan coherentes).
+    const [src, setSrc] = useState("all");
+    const srcModel = useMemo(() => {
+      if (!model || src === "all" || !GI.mappingForSource) return null;
+      try { return GI.buildModel(raw, catalogs, { ...settings, rule_mapping: GI.mappingForSource(settings, catalogs.rules, src) }); }
+      catch (e) { console.error("[Geotab Insights] buildModel (fuente)", e); return null; }
+    }, [model, src]);
     const groupsFlat = useMemo(() => (catalogs ? GI.flattenGroups(catalogs.groups) : []), [catalogs]);
 
     // Solo los conductores con "Impedir que el conductor acceda a los datos compartidos"
     // activado en MyGeotab ven únicamente su desempeño; el resto ve lo que abarca su alcance.
     const driverMode = !!(me && me.isDriver && me.ownDataOnly && !isAdmin && settings && settings.driver_view !== false);
-    const view = useMemo(() => {
+    const makeView = model => {
       if (!model) return null;
       try {
       if (driverMode) {
@@ -229,7 +237,9 @@
         savings: GI.savings(vRows),
       };
       } catch (e) { console.error("[Geotab Insights] view", e); setTimeout(() => setCalcError(e), 0); return null; }
-    }, [model, filter, mgGroups, gran, milestones, driverMode, benchmark]);
+    };
+    const view = useMemo(() => makeView(model), [model, filter, mgGroups, gran, milestones, driverMode, benchmark]);
+    const srcView = useMemo(() => (srcModel ? makeView(srcModel) : null), [srcModel, filter, mgGroups, gran, milestones, driverMode, benchmark]);
 
     // contexto para paneles que guardan datos propios (coaching) o abren el informe
     GI._ctx = { api, userName, isAdmin, database };
@@ -348,7 +358,7 @@
           : tab === "mi" ? html`<${GI.SummaryTab} view=${view} onGo=${setTab} onDriver=${(id, mode) => setDetail({ type: "d", id, mode: mode || "safety" })} />`
           : tab === "resumen" ? html`<${GI.SummaryTab} view=${view} onGo=${setTab} onDriver=${(id, mode) => setDetail({ type: "d", id, mode: mode || "safety" })} />`
           : tab === "combustible" ? html`<${GI.FuelTab} view=${view} onVehicle=${id => setDetail({ type: "v", id })} />`
-          : tab === "seguridad" ? html`<${GI.SafetyTab} view=${view} onVehicle=${id => setDetail({ type: "v", id })} onDriver=${(id, mode) => setDetail({ type: "d", id, mode: mode || "safety" })} />`
+          : tab === "seguridad" ? html`<${GI.SafetyTab} view=${(src !== "all" && srcView) || view} src=${src} onSrc=${setSrc} srcBusy=${src !== "all" && !srcView} onMap=${mapOn ? openMap : null} onVehicle=${id => setDetail({ type: "v", id })} onDriver=${(id, mode) => setDetail({ type: "d", id, mode: mode || "safety" })} />`
           : tab === "conductores" ? html`<${GI.DriversTab} view=${view} onDriver=${id => setDetail({ type: "d", id })} />`
           : tab === "recorridos" ? html`<${GI.RoutesTab} view=${view} api=${api} onMap=${mapOn ? openMap : null} />`
           : tab === "mapa" ? html`<${GI.MapTab} view=${view} api=${api} preset=${mapPreset} onPresetUsed=${() => setMapPreset(null)} onDriver=${id => setDetail({ type: "d", id, mode: "safety" })}
