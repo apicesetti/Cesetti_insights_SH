@@ -1037,7 +1037,9 @@
     }, [preset]);
     const b = (BANDS.find(x => x[0] === band) || [])[2];
     const sevAll = sev.size === 3;
-    const evs = useMemo(() => view.events.filter(e => e.w > 0 && (!cat || e.cat === cat) && (!sub || ((!sub.days || (e.dk >= sub.days[0] && e.dk <= sub.days[1])) && (!sub.rules || sub.rules.has(e.rule)) && (!sub.cats || sub.cats.includes(e.cat)))) && (!drv || e.drv === drv) && (!dev || e.d === dev)
+    // Todas las infracciones (categorías de riesgo), aunque su categoría tenga peso 0: igual que los gráficos de Seguridad
+    const riskKeys = useMemo(() => new Set(GI.CATEGORIES.filter(c => c.kind === "riesgo").map(c => c.key)), []);
+    const evs = useMemo(() => view.events.filter(e => (e.w > 0 || riskKeys.has(e.cat)) && (!cat || e.cat === cat) && (!sub || ((!sub.days || (e.dk >= sub.days[0] && e.dk <= sub.days[1])) && (!sub.rules || sub.rules.has(e.rule)) && (!sub.cats || sub.cats.includes(e.cat)))) && (!drv || e.drv === drv) && (!dev || e.d === dev)
       && (sevAll || (e.sev && sev.has(e.sev))) && inBand(e.t, b) && (!route || (e.j && !e.j.internal && e.j.o + "→" + e.j.dest === route.key))), [view, cat, drv, dev, sev, band, route, sub]);
     const sample = useMemo(() => {
       const r = [...evs].sort((x, y) => (SEV_KEYS.indexOf(y.sev) - SEV_KEYS.indexOf(x.sev)) || y.t - x.t);
@@ -1083,7 +1085,7 @@
       const m = ensureMap();
       if (!m) return;
       for (const k of ["_heat", "_pts", "_spots", "_tramos"]) if (m[k]) { m.removeLayer(m[k]); m[k] = null; }
-      const pts = placed.map(e => [...locs.get(e.i), e.w]);
+      const pts = placed.map(e => [...locs.get(e.i), e.w > 0 ? e.w : 0.6]);
       if (layer === "heat") m._heat = L.heatLayer(pts, { radius: 14, blur: 18, maxZoom: 12, max: 2 }).addTo(m);
       if (layer === "points") {
         const order = [...placed].sort((x, y) => SEV_KEYS.indexOf(x.sev) - SEV_KEYS.indexOf(y.sev)); // graves arriba
