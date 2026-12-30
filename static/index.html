@@ -4,46 +4,46 @@
 <meta charset="UTF-8" />
 <title>Insights by Cesetti</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="stylesheet" href="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/style.css?v=3.40.6-sh">
+<link rel="stylesheet" href="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/style.css?v=3.41.0-sh">
 </head>
 <body>
 <div id="gi3-root"><div class="splash">Esta página está pensada para abrirse como Add-In dentro de MyGeotab.</div></div>
 
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/vendor/react.production.min.js"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/vendor/react-dom.production.min.js"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/vendor/htm.umd.js"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/vendor/chart.umd.min.js"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/vendor/leaflet.js"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/vendor/leaflet-heat.js"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/vendor/react.production.min.js"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/vendor/react-dom.production.min.js"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/vendor/htm.umd.js"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/vendor/chart.umd.min.js"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/vendor/leaflet.js"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/vendor/leaflet-heat.js"></script>
 
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/util.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/catalog.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/storage.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/data.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/model.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/gscore.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/exposure.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/riskfactors.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/hotspots.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/roads.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/fatigue.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/benchmark.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/manage.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/core/corridors.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/components.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/glossary.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/tabs.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/exposure.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/myperf.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/roads.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/fatigue.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/milestones.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/gscore.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/manage.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/exports.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/report.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/corridors.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/config.js?v=3.40.6-sh"></script>
-<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/e14d8a29d2e28a5e2f42a9fb79a9a0f54c09d320/static/js/ui/app.js?v=3.40.6-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/util.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/catalog.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/storage.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/data.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/model.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/gscore.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/exposure.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/riskfactors.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/hotspots.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/roads.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/fatigue.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/benchmark.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/manage.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/core/corridors.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/components.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/glossary.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/tabs.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/exposure.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/myperf.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/roads.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/fatigue.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/milestones.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/gscore.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/manage.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/exports.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/report.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/corridors.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/config.js?v=3.41.0-sh"></script>
+<script src="https://raw.githack.com/apicesetti/Cesetti_insights_SH/346684cc6c93eb5d28bf04518b6cd45a810b07c2/static/js/ui/app.js?v=3.41.0-sh"></script>
 </body>
 </html>
